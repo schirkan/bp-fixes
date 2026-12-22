@@ -1,0 +1,15 @@
+# Build-Artefakte
+bin/
+obj/
+*.user
+*.suo
+.vs/
+
+# Zugangsdaten / Secrets
+context/credentials.md
+context/*.local.*
+
+# Temp und Logs
+temp/
+*.log
+*.jsonl
