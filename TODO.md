@@ -17,6 +17,9 @@
       `--prepare-only` im Launcher fuer Patch ohne App-Start
 
 ## Offen
+- [ ] **Fix 03 Analyse**: Tab 'Control' - Zuordnung offen (Control Room vs. Process-Modeller-Tab),
+      Analyse des Control-Room-Renderpfads fertig (`specs/fix-03-control-tab-render-performance.md`),
+      Screenshot zur eindeutigen Zuordnung noetig, danach Messung und Bau
 - [ ] **Erneuter GUI-Test** nach der STA-Reparatur des Launchers (Zwischenablage/Paste im Login,
       Studio-Oberflaeche nach dem Login, Studio-Filterverhalten)
 - [ ] **GUI-Test Fix 02**: Martin prueft im Studio, ob der Filter beim Verlassen und Wiedereinsteigen
