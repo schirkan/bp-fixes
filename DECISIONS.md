@@ -36,3 +36,10 @@ damit der Filter nicht doppelt angewandt wird.
 Statt Methodenruempfe zu ersetzen (replaceBody) wird der bestehende Code erhalten und ein Aufruf
 einer statischen Hook-Methode eingefuegt (Position start/end, Argument none/this/param1/param2).
 Damit bleiben die BP-Originalmethoden semantisch unveraendert - der Eingriff ist minimal.
+
+## 2026-12-23 - Fix 02: Restore-Hook per 'aftercall' statt ans Methodenende
+Befund aus dem Laufzeit-Rauchtest: eine Injektion vor dem letzten `ret` einer Methode mit
+try/finally erzeugt ungueltiges IL (InvalidProgramException beim JIT-Compile). Loesung:
+Position `aftercall` einfuehren (Injektion mitten in der Methode, direkt nach einem Aufruf)
+und Position `end` bei finally-/Fault-Handlern ablehnen. Restore-Hook sitzt damit direkt nach
+dem Aufruf von `qb` in `ctlDevelopView.OnLoad` - dort sind Prozess- und Objektbaum fertig.

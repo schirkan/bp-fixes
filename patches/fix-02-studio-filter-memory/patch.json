@@ -31,7 +31,8 @@
       "hookType": "BpPatch.Runtime.Plugin.StudioFilterHooks",
       "hookMethod": "RestoreFilterText",
       "hookArgument": "this",
-      "hookPosition": "end"
+      "hookPosition": "aftercall",
+      "hookAfterMethod": "qb"
     }
   ]
 }

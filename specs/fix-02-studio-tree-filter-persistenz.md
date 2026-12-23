@@ -19,12 +19,17 @@ in den Studio-Tab wieder da sein.
 ## Umsetzung
 ### 1. Patch-Engine: neue Aktion `injectHook`
 `PatchEngine.InjectHook` injiziert einen Aufruf einer statischen Hook-Methode:
-- **Position** `start` (Methodenanfang) oder `end` (vor dem letzten `ret` ausserhalb von Exception-Handlern)
+- **Position** `start` (Methodenanfang), `end` (vor dem letzten `ret` ausserhalb von Exception-Handlern)
+  oder `aftercall` (direkt nach dem Aufruf der Methode aus `hookAfterMethod`)
 - **Argument** `none`, `this` (`ldarg.0`), `param1` (`ldarg.1`), `param2` (`ldarg.2`)
 - Der Hook-Parameter muss `object` sein, damit keine BP-Typen in der Runtime-Assembly noetig sind.
-- `FindReturnIndex` bestimmt Handler-Bereiche ueber `HandlerStart` plus den ersten abschliessenden
-  Terminator (`endfinally`/`throw`/`rethrow`/`leave`/`ret`) - auf `HandlerEnd` zu vertrauen war
-  unzuverlaessig.
+
+**Fallstrick IL-Validitaet:** Injektionen ans Methodenende sind nur dann gueltig, wenn das letzte
+`ret` nicht hinter einem `endfinally` liegt - dort erzeugt der eingefuegte Code ungueltiges IL
+(`InvalidProgramException` beim JIT). Deshalb:
+- Position `end` wird bei `finally`-/Fault-Handlern **abgelehnt** (mit Log statt stillem Fehler),
+- fuer den Restore-Hook wird Position `aftercall` verwendet: der Aufruf liegt mitten in der Methode,
+  das IL bleibt gueltig.
 
 ### 2. Hook-Klasse `StudioFilterHooks` (`src/BpPatch.Runtime/StudioFilterHooks.cs`)
 - `CaptureFilterText(object)`: merkt den Text (statisches Feld, prozessweit). Wert kommt entweder
@@ -41,21 +46,25 @@ in den Studio-Tab wieder da sein.
 |---|---|---|---|---|
 | `AutomateUI.GroupTreeControl.aql` | FilterTextChanged-Handler | start | param2 (FilterEventArgs) | Filtertext merken |
 | `AutomateUI.GroupTreeControl.aqm` | FilterCleared-Handler | start | none | gemerkten Wert loeschen |
-| `AutomateUI.ctlDevelopView.OnLoad` | Ende des View-Aufbaus | end | this | Filter wiederherstellen |
+| `AutomateUI.ctlDevelopView.OnLoad` | nach dem Aufruf von `qb` | aftercall (`qb`) | this | Filter wiederherstellen |
 
 Warum `OnLoad`: beim Tab-Wechsel erzeugt `frmApplication.ShowPage` (`:3092` ff.) eine **neue**
-`ctlDevelopView`-Instanz; deren `OnLoad` (`:588`) baut den Baum auf (`qa`/`qb`). Der Hook
-laeuft danach und setzt den Text im neu erzeugten Filterfeld.
+`ctlDevelopView`-Instanz; deren `OnLoad` (`:588`) baut den Baum auf (`qa` fuer Prozesse,
+`qb` fuer Objekte). Der Hook laeuft direkt nach `qb` - beide Baeume sind dann im TreeView und
+der Filter kann angewandt werden. Er sitzt bewusst **nicht** am Methodenende: `OnLoad` endet mit
+einem `try/finally`, eine Injektion vor dem letzten `ret` ergaebe ungueltiges IL.
 
 ## Nachweis
 - **Statisch** (`src/BpPatch.Inspect`, `BpPatch.Inspect.exe`): die gepatchte `AutomateUI.dll`
   enthaelt 3 Hook-Referenzen auf `BpPatch.Runtime.Plugin.StudioFilterHooks` und einen
   `AssemblyRef` auf `BpPatch.Runtime, Version=1.0.0.0`.
-- **Laufzeit-Rauchtest** (`BpPatch.Test.exe --smoke`): die gepatchte Assembly laedt, der Typ
-  `AutomateUI.GroupTreeControl` laedt, `GetMethodBody()` liefert die Hook-Aufrufe,
-  `RuntimeHelpers.PrepareMethod` kompiliert `aql`/`aqm` fehlerfrei (IL gueltig), der
-  `AssemblyRef` auf `BpPatch.Runtime` loest sich auf, und der Hook-Zustand ist ueber die
-  Assembly-Grenze lesbar und zuruecksetzbar.
+- **Laufzeit-Rauchtest** (`BpPatch.Test.exe --smoke`): die gepatchte Assembly laedt, die Typen
+  `AutomateUI.GroupTreeControl` und `AutomateUI.ctlDevelopView` laden, `GetMethodBody()` liefert
+  die Hook-Aufrufe, `RuntimeHelpers.PrepareMethod` kompiliert alle drei Zielmethoden fehlerfrei
+  (IL gueltig), der `AssemblyRef` auf `BpPatch.Runtime` loest sich auf, und der Hook-Zustand ist
+  ueber die Assembly-Grenze lesbar und zuruecksetzbar.
+- **IL-Beleg** (`BpPatch.Inspect.exe`): der Hook-Aufruf in `OnLoad` sitzt unmittelbar nach
+  `call AutomateUI.ctlDevelopView::qb`, in `aql` am Methodenanfang, in `aqm` am Methodenanfang.
 - **Logik-/Restore-Test** (`BpPatch.Test.exe`): Merken/Leeren/Ignorieren leerer Texte sowie die
   Restore-Logik an nachgebauten Typen (gleiche Feld-/Methodenstruktur wie `GroupTreeControl`).
 - **Noch offen:** funktionaler GUI-Test im Studio (Filter bleibt beim Verlassen/Wiedereinsteigen

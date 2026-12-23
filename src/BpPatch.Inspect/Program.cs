@@ -64,8 +64,21 @@ namespace BpPatch.Inspect
                         if (m.Body == null) { Console.WriteLine("  (kein Rumpf)"); continue; }
                         foreach (var ins in m.Body.Instructions)
                         {
-                            string operand = ins.Operand is Instruction target ? "IL_" + target.Offset.ToString("X4") : (ins.Operand as string) ?? "";
-                            string marker = (ins.Operand as string ?? "").IndexOf("StudioFilterHooks", StringComparison.OrdinalIgnoreCase) >= 0 ? "   <<< HOOK" : "";
+                            string operand;
+                            string marker = "";
+                            if (ins.Operand is Instruction target)
+                            {
+                                operand = "IL_" + target.Offset.ToString("X4");
+                            }
+                            else if (ins.Operand is IMethod called)
+                            {
+                                operand = called.DeclaringType == null ? called.Name : called.DeclaringType.FullName + "::" + called.Name;
+                                if (operand.IndexOf("StudioFilterHooks", StringComparison.OrdinalIgnoreCase) >= 0) marker = "   <<< HOOK";
+                            }
+                            else
+                            {
+                                operand = (ins.Operand as string) ?? (ins.Operand == null ? "" : ins.Operand.ToString());
+                            }
                             Console.WriteLine("  " + ins.OpCode + " " + operand + marker);
                         }
                     }

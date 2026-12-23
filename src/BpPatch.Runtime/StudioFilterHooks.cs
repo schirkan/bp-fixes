@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Reflection;
 
 namespace BpPatch.Runtime.Plugin
@@ -112,10 +113,12 @@ namespace BpPatch.Runtime.Plugin
             }
 
             // Das Filterfeld merkt sich den zuletzt ausgeloesten Filtertext in einem privaten
-            // Feld. Steht dort schon der Zielwert, feuert das Ereignis nicht erneut.
-            var lastField = type.GetField("r", BindingFlags.Instance | BindingFlags.NonPublic);
-            if (lastField != null && lastField.FieldType == typeof(string))
-                lastField.SetValue(textBox, text);
+            // string-Feld und feuert das Ereignis nur, wenn sich der Text gegenueber diesem
+            // Wert geaendert hat. Deshalb wird der Wert hier mitgesetzt - sonst wuerde der
+            // Filter ein zweites Mal angewandt. Die echte FilterTextBox hat genau ein solches
+            // Feld; compiler-erzeugte Backing-Felder der Basisklasse werden uebergangen.
+            foreach (var field in GetPrivateStringFields(type))
+                field.SetValue(textBox, text);
         }
 
         /// <summary>Wendet den aktuellen Text des Filterfelds an (oeffentliche Methode).</summary>
@@ -129,6 +132,19 @@ namespace BpPatch.Runtime.Plugin
             }
             var aps = treeControl.GetType().GetMethod("aps", BindingFlags.Instance | BindingFlags.NonPublic, null, new[] { typeof(string) }, null);
             if (aps != null) aps.Invoke(treeControl, new object[] { LastFilterText });
+        }
+
+        /// <summary>
+        /// Private string-Felder eines Typs ohne compiler-erzeugte Backing-Felder.
+        /// In der echten FilterTextBox ist das genau ein Feld: der zuletzt ausgeloeste
+        /// Filtertext (dort entscheidet der Vergleich, ob das Ereignis feuert).
+        /// </summary>
+        private static FieldInfo[] GetPrivateStringFields(Type type)
+        {
+            return type.GetFields(BindingFlags.Instance | BindingFlags.NonPublic)
+                .Where(f => f.FieldType == typeof(string))
+                .Where(f => f.Name.IndexOf("k__BackingField", StringComparison.OrdinalIgnoreCase) < 0)
+                .ToArray();
         }
 
         /// <summary>Sucht ein Feld, dessen Typname den gesuchten Teilstring enthaelt.</summary>

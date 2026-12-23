@@ -107,9 +107,16 @@ namespace BpPatch.Test
             Console.WriteLine("  [OK]   Typ AutomateUI.GroupTreeControl geladen");
 
             // IL der gepatchten Methoden lesen: erzwingt die Aufloesung der MemberRef
-            foreach (var name in new[] { "aql", "aqm" })
+            var developViewType = patched.GetType("AutomateUI.ctlDevelopView", true);
+            foreach (var entry in new[]
             {
-                var method = groupTreeControl.GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic);
+                new { Type = groupTreeControl, Name = "aql" },
+                new { Type = groupTreeControl, Name = "aqm" },
+                new { Type = developViewType, Name = "OnLoad" },
+            })
+            {
+                var name = entry.Name;
+                var method = entry.Type.GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
                 if (method == null)
                 {
                     Console.WriteLine("  [FAIL] Methode " + name + " nicht gefunden");

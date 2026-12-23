@@ -154,8 +154,35 @@ namespace BpPatch.Runtime
             else if (argMode == "param2") injected.Add(Instruction.Create(OpCodes.Ldarg_2));
             injected.Add(Instruction.Create(OpCodes.Call, importedHook));
 
+            if (position == "aftercall")
+            {
+                var target = rule.HookAfterMethod;
+                if (string.IsNullOrEmpty(target)) { log?.Invoke("PatchEngine: hookAfterMethod fehlt fuer " + method.Name); return; }
+                var callIndex = FindCallIndex(method, target);
+                if (callIndex < 0)
+                {
+                    log?.Invoke("PatchEngine: Aufruf " + target + " in " + method.DeclaringType.FullName + "." + method.Name + " nicht gefunden");
+                    return;
+                }
+                for (int i = 0; i < injected.Count; i++) instructions.Insert(callIndex + 1 + i, injected[i]);
+                log?.Invoke("PatchEngine: injectHook " + method.DeclaringType.FullName + "." + method.Name
+                    + " -> " + hookType.FullName + "." + hookMethod.Name + " (aftercall " + target + ", " + argMode + ")");
+                return;
+            }
+
             if (position == "end")
             {
+                // Ein ret hinter einem endfinally gehoert noch zum finally-Block:
+                // Code dort einzufuegen erzeugt ungueltiges IL (InvalidProgramException).
+                bool hasFinally = method.Body.ExceptionHandlers.Any(eh =>
+                    eh.HandlerType == ExceptionHandlerType.Finally ||
+                    eh.HandlerType == ExceptionHandlerType.Fault);
+                if (hasFinally)
+                {
+                    log?.Invoke("PatchEngine: end-Injektion bei finally-Handler in " + method.Name + " uebersprungen (ungueltiges IL)");
+                    return;
+                }
+
                 var retIndex = FindReturnIndex(method);
                 if (retIndex < 0)
                 {
@@ -170,6 +197,21 @@ namespace BpPatch.Runtime
             }
             log?.Invoke("PatchEngine: injectHook " + method.DeclaringType.FullName + "." + method.Name
                 + " -> " + hookType.FullName + "." + hookMethod.Name + " (" + position + ", " + argMode + ")");
+        }
+
+        /// <summary>Index des Aufrufs der Methode mit dem angegebenen Namen.</summary>
+        private static int FindCallIndex(MethodDef method, string targetName)
+        {
+            var instructions = method.Body.Instructions;
+            for (int i = instructions.Count - 1; i >= 0; i--)
+            {
+                var op = instructions[i].OpCode;
+                if (op != OpCodes.Call && op != OpCodes.Callvirt) continue;
+                var called = instructions[i].Operand as IMethod;
+                if (called == null) continue;
+                if (string.Equals(called.Name, targetName, StringComparison.Ordinal)) return i;
+            }
+            return -1;
         }
 
         /// <summary>

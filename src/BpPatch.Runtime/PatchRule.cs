@@ -17,8 +17,11 @@ namespace BpPatch.Runtime
         [DataMember(Name = "hookMethod")] public string HookMethod { get; set; }
         /// <summary>Argument des Hooks: "none", "this" oder "param1".</summary>
         [DataMember(Name = "hookArgument")] public string HookArgument { get; set; }
-        /// <summary>Einfuegeposition: "start" (Methodenanfang) oder "end" (vor dem letzten ret).</summary>
+        /// <summary>Einfuegeposition: "start" (Methodenanfang), "end" (vor dem letzten ret)
+        /// oder "aftercall" (direkt nach dem Aufruf der Methode aus HookAfterMethod).</summary>
         [DataMember(Name = "hookPosition")] public string HookPosition { get; set; }
+        /// <summary>Methodenname, deren Aufruf als Einfuegepunkt dient (Position "aftercall").</summary>
+        [DataMember(Name = "hookAfterMethod")] public string HookAfterMethod { get; set; }
     }
 
     [DataContract]
