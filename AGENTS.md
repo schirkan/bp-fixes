@@ -22,7 +22,9 @@ eigenen Launcher bzw. eine Shadow-Anwendungsbasis.
 - **Mechanismus implementiert und verifiziert**: Decompile -> IL-Patch (dnlib) -> Shadow-Anwendungsbasis -> eigener Launcher
 - Nachweis: gepatchte BP-Assembly wird aus einem externen Ordner geladen, Hook laeuft, Originalinstallation unveraendert
 - Echter BP-Start unter dem Launcher bestaetigt (BP-Log: `Process: BpLauncher`, V7.5.1.18099)
-- Offen: konkretes Feature/Patch-Ziel, Zielsysteme, Deployment-Skript
+- **Analyse Fix 01** (Performance Studio-Treeview-Filterung) und **Fix 02** (Filterpersistenz) abgeschlossen:
+  `specs/fix-01-studio-treeview-filter-performance.md`, `specs/fix-02-studio-tree-filter-persistenz.md`
+- Offen: Freigabe zum Bau, Zielsysteme, Deployment-Skript
 
 ## Git
 - **Repo-Typ:** lokal ohne GitHub
@@ -41,6 +43,8 @@ eigenen Launcher bzw. eine Shadow-Anwendungsbasis.
 - `specs/environment-inventory.md` - Ist-Zustand der BP-Installation
 - `specs/patch-strategie.md` - Schichten der Erweiterung (JS/Skills, Plugins/Logging, IL)
 - `specs/runtime-extension-mechanism.md` - **Kernspec**: Mechanismus, verworfene Alternativen, Nachweis, Deployment
+- `specs/fix-01-studio-treeview-filter-performance.md` - Analyse: Ursachen + Massnahmenliste (Fix 01)
+- `specs/fix-02-studio-tree-filter-persistenz.md` - Analyse: Persistenzoptionen + Fallstricke (Fix 02)
 - `src/BpPatch.Runtime` - Patch-Engine, Resolver, Shadow-Bauer, Bootstrapper
 - `src/BpLauncher` - Launcher (startet BP in AppDomain mit Shadow-Basis)
 - `src/BpPatch.Demo` - Nachweis-Harness
@@ -55,6 +59,7 @@ eigenen Launcher bzw. eine Shadow-Anwendungsbasis.
 - Andere BP-Projekte im Workspace nur **lesend** als Referenz
 
 ## Offene Punkte
-1. Welche konkrete Funktionalitaet soll als erstes gepatcht werden (Ziel-Assembly, Methode, gewuenschtes Verhalten)?
-2. Zielsystem(e): Blue-Prism-Version, Installationspfad, Benutzerrechte, Startweg (Verknuepfung/Task)?
-3. Soll Variante D (Out-of-Process-Extension via JavaScriptInvoker/DotNetGateway/Named Pipes) parallel evaluiert werden?
+1. Freigabe zum Bau von Fix 01 (Empfehlung: Stufe 1 = Debounce + kein ExpandAll + Match auf Daten + Cache nicht pro Tastendruck leeren) und Fix 02 (UserConfig-Persistenz)
+2. Messaufbau/Testdaten fuer die Performance-Vergleichsmessung (Prozess-/Rollenanzahl)
+3. Zielsystem(e): Blue-Prism-Version, Installationspfad, Benutzerrechte, Startweg (Verknuepfung/Task)?
+4. Soll Variante D (Out-of-Process-Extension via JavaScriptInvoker/DotNetGateway/Named Pipes) parallel evaluiert werden?

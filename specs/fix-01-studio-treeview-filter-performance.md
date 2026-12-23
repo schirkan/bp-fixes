@@ -1,0 +1,111 @@
+# Fix 01 - Performance der Filterung im Studio-Treeview (Analyse)
+
+Status: **nur Analyse**, noch kein Bau. Bezug: BPE 7.5.1.18099, decompiliert mit ILSpy 11.3
+(`src/decompiled/`, git-ignored).
+
+## Betroffene views (belegt)
+
+- Studio-Tab = `AutomateUI.ctlDevelopView` (Datei `AutomateUI/ctlDevelopView.cs`)
+- Linker Baum = `gtGroups` vom Typ `AutomateUI.GroupTreeControl` (Datei `AutomateUI/GroupTreeControl.cs`)
+- Rechte Details = `AutomateUI.ctlApplicationExplorer` (Datei `AutomateUI/ctlApplicationExplorer.cs`)
+- Beide Baeume benutzen dieselbe Filter-Engine: `AutomateControls.Trees.FilterableTreeView`
+  (Datei `AutomateControls/AutomateControls.Trees/FilterableTreeView.cs`)
+
+## Filterpfad (Aufrufkette)
+
+1. `FilterTextBox` (`GroupTreeControl.cnk`, Typ `AutomateControls.FilterTextBox`) feuert
+   `FilterTextChanged` **pro Tastendruck** -> `GroupTreeControl.aps(text)` (`GroupTreeControl.cs:2400`)
+2. `aps()` macht vier Dinge:
+
+   a) `ClearGroupCache()` -> `ark()` -> `arl(tvGroups.Nodes)`: **Lauf ueber alle Knoten**; fuer jeden
+      Gruppenknoten `groupMember.ClearLocalGroupCache()`. Bei `FilteringGroup` setzt das
+      `mRefreshCache = true` (AutomateAppCore/Groups/FilteringGroup.cs:587) - danach ist jeder
+      Group-Source-Lookup erneut zu fuehren. Anschliessend `mGroupInfoCache.Clear()`.
+
+   b) `tvGroups.ClearFilter()` -> Restore des ungefilterten Baums aus dem TreeState-Snapshot.
+
+   c) `tvGroups.FilterByNode(pred)` -> `FilterableTreeView.FilterByNode` (`FilterableTreeView.cs`):
+      - `new TreeState(this)`: alle Knoten werden aus dem TreeView entfernt (Snapshot)
+      - `c.c(this, b:true, c:true)`: **jeder Knoten wird geklont** (`TreeNodeCloner.Clone`) -
+        O(n) Objektallokationen und -kopien pro Tastendruck
+      - `TreeNodeSearcher.FindNodes(pred)`: vollstaendige Traversierung; Praedikat pro Knoten
+        (`Contains(treeNode.Text, t, StringComparison.CurrentCultureIgnoreCase)` - kulturabhaengiger
+        Vergleich, der teuer ist)
+      - Treffer + Eltern werden in `clsSet<TreeNode>` gesammelt, danach `b(Nodes, set)` schneidet
+        Nicht-Treffer ab (erneute Traversierung)
+      - **`ExpandAll()`**: alle sichtbaren Knoten werden expandiert -> WinForms-Layout fuer den
+        kompletten Baum
+
+   d) `mIsFiltered = tvGroups.IsFiltered`
+
+## Ursache der Performance-Probleme
+
+### U1 - Filterung ist eine Volloperation pro Tastendruck (kein Debounce)
+`FilterTextChanged` wird pro Zeichen ausgeloest; jeder Tastendruck laeuft die komplette
+Kette (Snapshot + Klon + Traversierung + Prune + ExpandAll). Bei n Knoten ist das O(n) mit
+hohen Konstanten, bei 10.000 Knoten und 10 Tastendruecken sichtbar als Freeeze.
+
+### U2 - Klonen des gesamten Baums pro Filterlauf
+`c.c(this, b:true, c:true)` klont jeden Knoten (inkl. Kindknoten). Das erzeugt jedes Mal
+vollstaendige neue TreeNode-Objekte, die auch wieder in den Tree gehaengt und layoutet werden.
+Fuer den reinen Filter ist das Overhead, nicht die Logik.
+
+### U3 - `ExpandAll()` erzeugt das teuerste Layout
+Expand ALL bedeutet: fuer jeden Knoten Layout, Scroll-Berechnung, Text-Messen. Das ist der
+klassische WinForms-Killert bei vielen Knoten.
+
+### U4 - Cache-Invalidierung pro Tastendruck -> quadratische Gruppensuche
+`ClearGroupCache()` invalidiert die Source-Caches aller Gruppen. `FilteringGroup.SourceOrNull`
+holt die Quelle dann ueber `mTree.GetSourceGroup(id)` -> `IGroupExtensions.FindSubGroup(RawTree.Root, id)`
+-> `SearchFirst` = **vollstaendige Tiefensuche durch den Gruppenbaum** (kein Index).
+Bei G Gruppen und mehreren Zugriffen pro Gruppe (Name, Count, IsEmpty, ImageKey) ist das O(G^2)
+pro Neuaufbau. `FilteringGroup.Count`/`IsEmpty` enumerieren zusaetzlich alle Mitglieder und
+wenden pro Element `mTree.PassesFilter` an (verkettete Prädikate).
+
+### U5 - Berechtigungen: DB-Roundtrips und Abhaengigkeit von der Baumgroesse
+Beim Baumaufbau setzt `clsServer.GetTree` (AutomateAppCore/clsServer.cs:33359 ff.) fuer jede
+Gruppe und jedes Mitglied die effektiven Rechte:
+- je Gruppe: `GetEffectiveGroupPermissionsForGroup` = **3 SQL-Abfragen** (`IsPool`,
+  `GetRestrictedAncestorGroupId`, `GetActualGroupPermissions`)
+- je Prozess/Objekt: `GetGroupsForProcess` (1 Abfrage) + je zugehoeriger Gruppe die
+  Permission-Abfragen
+- Daempfer nur, wenn `ICacheConfiguration.Enabled` ist (`mEffectiveGroupPermissionsCache`,
+  `mProcessGroupsCache`)
+`ProcessGroupMember.ImageKey` haengt an `Permissions.IsRestricted` (Schloss-Icon) -> bei jedem
+Neuaufbau wird der Icon-Key je Knoten neu gesetzt. **Mehr Berechtigungen = mehr Gruppen/Rollen
+= groesserer Baum + teurere Rechteauswertung** - daher der Zusammenhang, den Martin beobachtet.
+
+### U6 - kulturabhaengiger Stringvergleich pro Knoten
+`Contains(treeNode.Text, t, StringComparison.CurrentCultureIgnoreCase)` ist um ein Vielfaches
+teurer als `OrdinalIgnoreCase` und liefert bei .NET-Framework/ICU zusaetzlich locale-spezifische
+Ergebnisse (z. B. Turkish-I).
+
+## Massnahmen (nach Aufwand/Risiko sortiert)
+
+| # | Massnahme | Ort | Aufwand | Risiko | Wirkung |
+|---|---|---|---|---|---|
+| A | **Debounce**: Filter erst nach ~300 ms Ruhe anwenden | `FilterTextBox.FilterTextChanged` in `GroupTreeControl` | klein | sehr gering | hoch (Tastendruck-Kosten entfallen) |
+| B | **Kein Klonen**: statt Klonen nur Sichtbarkeit umschalten bzw. gematchte Knoten-Liste halten | `FilterableTreeView.FilterByNode` | mittel | mittel | hoch |
+| C | **`ExpandAll()` ersetzen** durch gezieltes Expandieren der Trefferpfade | `FilterableTreeView.FilterByNode` | klein | gering | hoch (Layout-Kosten) |
+| D | **Match auf Daten statt auf `TreeNode.Text`** + `OrdinalIgnoreCase` | `GroupTreeControl.aps` / `FilterableTreeView` | klein | gering | mittel-hoch |
+| E | **`ClearGroupCache()` nicht pro Tastendruck**, sondern nur bei Server-Refresh | `GroupTreeControl.aps` | klein | gering | hoch (verhindert O(G^2) + Rechte-Neu berechnung) |
+| F | **Gruppe-Index**: `GetSourceGroup` per Dictionary statt `FindSubGroup`-DFS | `FilteringGroupTree` (AutomateAppCore) | mittel | mittel | hoch bei vielen Gruppen |
+| G | **Rechteabfragen buendeln**: `IsPool` + Ancestor + Actual in einem Query-Set statt 3 Einzelabfragen | `clsServer.GetEffectiveGroupPermissionsForGroup` | mittel-hoch | mittel | mittel (wirkt bei Tree-Load, nicht beim Tippen) |
+| H | **Filter im Modell statt im View**: `IFilteringGroupTree`/`FilteringGroup` (mit `GetFilteredView`, `PassesFilter`) fuer die eigentliche Auswahl nutzen und nur Treffer materialisieren | `GroupTreeControl` + `FilteringGroupTree` | hoch | hoch | sehr hoch (loest U4/U5 strukturell) |
+|
+| **Empfehlung**: A + C + D + E als erste Stufe (alle klein, gemeinsam patchbar in `AutomateUI.dll`/`AutomateControls.dll`).
+| B und F als zweite Stufe. H als langfristige Loesung, falls die Baumgroesse weiter wächst. |
+
+## Betroffene Assemblies fuer den Patch
+| Assembly | Was |
+|---|---|
+| `AutomateControls.dll` | `FilterableTreeView` (Klon/ExpandAll/Traversierung), `TreeNodeSearcher`, `TreeNodeCloner`, `FilterTextBox` |
+| `AutomateUI.dll` | `GroupTreeControl` (aps, ClearGroupCache, RefreshTreeFilter), `ctlDevelopView` |
+| `AutomateAppCore.dll` | `FilteringGroup`, `FilteringGroupTree`, `IGroupExtensions`, `clsServer` (Rechte/Queries) |
+
+## Messempfehlung (bevor gebaut wird)
+- Log in `bp-patch.log` (unser Hook) die Dauer von `FilterByNode`, `ClearGroupCache` und `TreeState`
+- Knotenzahl im Baum protokollieren (Tag der Root-Nodes)
+- 3 Testfaelle: (a) 2.000 Prozesse / 10 Gruppen / 20 Rollen, (b) 10.000 Prozesse / 50 Gruppen,
+  (c) 10.000 Prozesse / 200 Berechtigungsregeln
+- Zielwerte: 1 Tastendruck < 100 ms sichtbar, Filterlauf < 300 ms, keine UI-Freeze > 1 s
