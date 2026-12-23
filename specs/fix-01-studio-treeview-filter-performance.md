@@ -189,3 +189,14 @@ Ergebnisse (z. B. Turkish-I).
 - 3 Testfaelle: (a) 2.000 Prozesse / 10 Gruppen / 20 Rollen, (b) 10.000 Prozesse / 50 Gruppen,
   (c) 10.000 Prozesse / 200 Berechtigungsregeln
 - Zielwerte: 1 Tastendruck < 100 ms sichtbar, Filterlauf < 300 ms, keine UI-Freeze > 1 s
+### Ergaenzung (23.12.2026, nach dem Studio-Test)
+- **Der optimierte Filterlauf gilt nur fuer den Studio-Baum.** Andere `GroupTreeControl`
+  (Ressourcen, Warteschlangen im Studio, Control Room) bekommen das Originalverhalten
+  (sofort filtern, Match auf `TreeNode.Text` mit `CurrentCultureIgnoreCase`,
+  `ClearGroupCache` wie zuvor). Grund: der verzoegerte Filterlauf (Debounce) hat dort
+  sichtbares Flackern in der rechten Seitenleiste ausgeloest.
+  Erkennung ueber den Elternpfad: der Studio-Baum haengt in der `ctlDevelopView`
+  (`splitPanel.Panel1`).
+- `ClearGroupCache` wird im Originalpfad separat abgefangen - ein Fehler dort (Knoten ohne
+  `IGroupMember`-Tag) darf den Filterlauf nicht abbrechen.
+- Testfall TC-5 sichert das Originalverhalten fuer Baeume ausserhalb der Studio-View ab.

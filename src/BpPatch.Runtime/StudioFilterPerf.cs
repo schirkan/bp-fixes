@@ -50,6 +50,16 @@ namespace BpPatch.Runtime.Plugin
             if (control == null) return;
             try
             {
+                // Der optimierte Filterlauf gilt nur fuer den Studio-Baum. Andere
+                // GroupTreeControls (Ressourcen, Warteschlangen im Studio) bekommen das
+                // Originalverhalten - sonst aendert sich dort das Verhalten (und die
+                // Ansicht beginnt zu flackern, weil der Filter verzoegert angewandt wird).
+                if (!IsStudioTree(control))
+                {
+                    ApplyLegacyFilter(control, text);
+                    return;
+                }
+
                 if (string.IsNullOrWhiteSpace(text))
                 {
                     // Leeren Filter sofort anwenden - da gibt es nichts zu debouncen.
@@ -300,6 +310,85 @@ namespace BpPatch.Runtime.Plugin
         }
 
         /// <summary>Sucht den privaten FilterState-Typ (verschachtelte Klasse mit TreeView-Konstruktor).</summary>
+        /// <summary>
+        /// Prueft, ob der Baum zum Studio gehoert. Der GroupTreeControl haengt in der
+        /// ctlDevelopView (splitPanel.Panel1), also reicht der Elternpfad.
+        /// </summary>
+        private static bool IsStudioTree(object control)
+        {
+            object current = control;
+            for (int i = 0; i < 8 && current != null; i++)
+            {
+                if (current.GetType().Name == "ctlDevelopView") return true;
+                var parent = current.GetType().GetProperty("Parent", BindingFlags.Instance | BindingFlags.Public);
+                if (parent == null) return false;
+                current = parent.GetValue(current, null);
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Originalverhalten des Filterlaufs (wie Blue Prism es ohne Patch macht):
+        /// Gruppen-Cache leeren, Filter zuruecksetzen, dann ueber TreeNode.Text mit
+        /// CurrentCultureIgnoreCase filtern - ohne Debounce, sofort.
+        /// </summary>
+        private static void ApplyLegacyFilter(object control, string text)
+        {
+            try
+            {
+                // Der Cache-Reset darf den Filterlauf nicht abbrechen (im Studio gibt es
+                // Knoten ohne IGroupMember-Tag, was in ClearGroupCache eine Ausnahme wirft).
+                try
+                {
+                    var clearCache = control.GetType().GetMethod("ClearGroupCache", BindingFlags.Instance | BindingFlags.Public, null, Type.EmptyTypes, null);
+                    if (clearCache != null) clearCache.Invoke(control, null);
+                }
+                catch (Exception ex)
+                {
+                    Log("ClearGroupCache fehlgeschlagen: " + (ex.InnerException ?? ex).Message);
+                }
+
+                TreeView tree = GetTreeView(control);
+                if (tree == null) return;
+
+                if (string.IsNullOrWhiteSpace(text))
+                {
+                    InvokeClearFilter(tree);
+                    SetIsFiltered(control, false);
+                    return;
+                }
+
+                if (IsTreeFiltered(tree)) InvokeClearFilter(tree);
+
+                var filterByNode = tree.GetType().GetMethod("FilterByNode", BindingFlags.Instance | BindingFlags.Public, null,
+                    new[] { typeof(Func<TreeNode, bool>) }, null);
+                if (filterByNode != null)
+                {
+                    var search = text;
+                    Func<TreeNode, bool> predicate = node => node.Text != null
+                        && node.Text.IndexOf(search, StringComparison.CurrentCultureIgnoreCase) >= 0;
+                    filterByNode.Invoke(tree, new object[] { predicate });
+                }
+
+                SetIsFiltered(control, IsTreeFiltered(tree));
+            }
+            catch (Exception ex)
+            {
+                Log("Originalfilterlauf fehlgeschlagen: " + ex.Message);
+            }
+        }
+
+        private static bool IsTreeFiltered(TreeView tree)
+        {
+            try
+            {
+                var prop = tree.GetType().GetProperty("IsFiltered", BindingFlags.Instance | BindingFlags.Public);
+                if (prop == null) return false;
+                var value = prop.GetValue(tree, null);
+                return value is bool && (bool)value;
+            }
+            catch { return false; }
+        }
         private static Type FindStateType(Type treeType)
         {
             foreach (Type nested in treeType.GetNestedTypes(BindingFlags.NonPublic | BindingFlags.Public))

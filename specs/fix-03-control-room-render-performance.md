@@ -124,3 +124,28 @@ aktualisiert beide Listen (`mWorkQueueList.RefreshList()`, `mWorkQueueContents.R
 - Kontrolllauf mit und ohne Patch, identische Daten
 - Testdaten: Anzahl Queues, Anzahl Queue-Gruppen, Anzahl Rollen/Berechtigungen
 - Zielwerte: Tabwechsel < 1 s sichtbar, kein Flackern
+## Umsetzung Stufe 1 (23.12.2026)
+Patch-Plan: `patches/fix-03-control-room-render-performance/patch.json` (auf `AutomateUI.dll`),
+Hook-Klasse: `src/BpPatch.Runtime/ControlRoomPerf.cs`.
+
+| Massnahme | Umsetzung |
+|---|---|
+| **A - Repaint buendeln** | `OnQueueTreeStart`/`OnQueueTreeEnd` um `hx()` (Queue-Baumaufbau) setzen `BeginUpdate`/`EndUpdate` auf den TreeView. Damit erzeugt der Knotenaufbau einen Repaint statt 200 (bei 200 Queues). `RefreshView()` wird zusaetzlich ueber `aftercall hx` abgeschlossen. |
+| **Messung** | `ctlControlRoom.OnLoad` (aftercall `hz`), `hx()` (start/end), `RefreshView()` (start/aftercall `hx`) und `ctlWorkQueueManagement.RefreshView` (start/end) protokollieren Dauer und Knotenzahl. |
+
+Logzeilen (in `bp-patch.log`):
+- ControlRoomPerf.ControlRoom geladen: Dauer=<n> ms Knoten=<n>
+- ControlRoomPerf.ControlRoom Queue-Baum: Dauer=<n> ms Knoten=<n>
+- ControlRoomPerf.Refresh: Dauer=<n> ms Knoten=<n>  (rechte Seite: 'kein Baum (rechte Seite)')
+
+### Nicht umgesetzt (und warum)
+- **C (doppelte Materialisierung)**, **D (Queue-Baum cachen)**, **F (Rechte cachen)** und **B
+  (ContainsInSubtree)** waeren Eingriffe in den Rumpf von `hx()` bzw. in `AutomateAppCore`.
+  `hx()` nutzt obfuskierte Ressourcen-IDs fuer die Berechtigungspruefung - eine Nachbildung
+  des Rumpfes in der externen Runtime-Assembly ist damit nicht moeglich.
+  Fuer B (O(G^2)) ist der Nutzen ohnehin gering: mit **2 Gruppen** ist der Anteil
+  vernachlaessigbar; der teure Block ist der Server-Roundtrip mit den effektiven Rechten
+  je Queue (200 Queues).
+- Die Wirkung von A und der Messung ist im Studio zu verifizieren; danach entscheidet sich,
+  ob C/D/F mit einem anderen Mechanismus (z. B. Eingriff in `clsServer.GetTree`) angegangen
+  werden.

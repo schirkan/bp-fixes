@@ -17,11 +17,15 @@
       `--prepare-only` im Launcher fuer Patch ohne App-Start
 
 ## Offen
-- [ ] **Fix 03 Analyse** (Control Room, bestaetigt): Renderpfad belegt -
-      `ih()` ruft `ContainsInSubtree` je Gruppe auf (O(G^2)), `hx()` macht Server-Roundtrip +
-      2-3 Materialisierungen, `RefreshView()` laeuft ohne BeginUpdate (Flackern).
-      Spec: `specs/fix-03-control-tab-render-performance.md`. Offen: Messung, dann Bau
-      (Massnahmen A-F), Testdaten (Anzahl Queues/Gruppen/Rollen)
+- [x] **Fix 03 Stufe 1 gebaut**: Repaint-Bundelung um den Queue-Baumaufbau (`hx()`) - ein
+      Repaint statt 200; Mess-Hooks fuer OnLoad, Queue-Baum, RefreshView und rechte Seite.
+      Plan: `patches/fix-03-control-room-render-performance/patch.json`,
+      Spec: `specs/fix-03-control-room-render-performance.md`
+- [ ] **Fix 03 Messung im Studio**: Logzeilen `ControlRoomPerf.*` auswerten (Dauer/Knoten)
+- [ ] **Fix 03 Stufe 2**: doppelte Materialisierung und Queue-Baum-Cache (C/D) sowie
+      Rechte-Cache (F) - brauchen einen anderen Mechanismus als den Hook (Rumpf von `hx()`
+      nutzt obfuskierte Ressourcen-IDs). Nutzhang bei 200 Queues / 2 Gruppen: Server-Roundtrip
+      mit effektiven Rechten je Queue
 - [ ] **Erneuter GUI-Test** nach der STA-Reparatur des Launchers (Zwischenablage/Paste im Login,
       Studio-Oberflaeche nach dem Login, Studio-Filterverhalten)
 - [ ] **GUI-Test Fix 02**: Martin prueft im Studio, ob der Filter beim Verlassen und Wiedereinsteigen
@@ -32,7 +36,7 @@
       Hook `StudioFilterPerf` mit Debounce (300 ms), gezieltem Expandieren, Match auf `TreeNode.Name`
       (OrdinalIgnoreCase, mit Fallback auf den lokalisierten Anzeigamenamen) und `ClearGroupCache`
       nur zu Beginn einer Filtersitzung; Tests gegen den echten `FilterableTreeView` gruen
-- [ ] **GUI-/Performance-Test Fix 01** im Studio: Tastendruckreaktion, Filterlauf-Zeit, Knotenzahl
+- [ ] **GUI-/Performance-Test Fix 01** (Log: StudioFilterPerf.*) im Studio: Tastendruckreaktion, Filterlauf-Zeit, Knotenzahl
       (Logzeilen `StudioFilterPerf.Filter angewandt: ...`); Vergleich mit dem ungepatchten Stand
 - [ ] Messaufbau fuer Performance-Vergleich (Testdaten: Prozess-/Gruppen-/Rollenanzahl, Zielwerte)
 - [ ] Zielsystem(e) festlegen (BP-Version, Pfade, Benutzerrechte, Startweg)

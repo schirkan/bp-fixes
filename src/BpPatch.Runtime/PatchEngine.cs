@@ -218,14 +218,15 @@ namespace BpPatch.Runtime
 
             if (position == "end")
             {
-                // Ein ret hinter einem endfinally gehoert noch zum finally-Block:
-                // Code dort einzufuegen erzeugt ungueltiges IL (InvalidProgramException).
-                bool hasFinally = method.Body.ExceptionHandlers.Any(eh =>
-                    eh.HandlerType == ExceptionHandlerType.Finally ||
-                    eh.HandlerType == ExceptionHandlerType.Fault);
-                if (hasFinally)
+                // Code direkt vor dem letzten ret einzufuegen erzeugt bei Methoden mit
+                // Exception-Handlern ungueltiges IL (InvalidProgramException beim JIT):
+                // der Einstiegspunkt liegt dann in der Mitte eines geschuetzten Blocks.
+                // Deshalb ist "end" nur fuer Methoden ohne Exception-Handler erlaubt;
+                // fuer alles andere gibt es die Position "aftercall".
+                if (method.Body.ExceptionHandlers.Count > 0)
                 {
-                    log?.Invoke("PatchEngine: end-Injektion bei finally-Handler in " + method.Name + " uebersprungen (ungueltiges IL)");
+                    log?.Invoke("PatchEngine: end-Injektion in " + method.DeclaringType.FullName + "." + method.Name
+                        + " uebersprungen (Methode hat Exception-Handler -> ungueltiges IL; Position 'aftercall' verwenden)");
                     return;
                 }
 

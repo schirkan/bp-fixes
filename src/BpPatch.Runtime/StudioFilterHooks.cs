@@ -14,6 +14,21 @@ namespace BpPatch.Runtime.Plugin
     {
         private static string _lastFilterText = string.Empty;
 
+        /// <summary>
+        /// Je Filterfeld-Instanz der zuletzt gesehene Text. Wird gebraucht, um zu
+        /// unterscheiden, ob ein leeres Feld "nie benutzt" oder "vom Benutzer geleert"
+        /// ist: beim Anlegen einer neuen View feuert OnTextChanged mit leerem Text - das
+        /// darf den gemerkten Filterwert nicht loeschen (sonst geht der Wert beim
+        /// Tabwechsel verloren).
+        /// </summary>
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, TextBoxState> _fieldStates =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<object, TextBoxState>();
+
+        private class TextBoxState
+        {
+            public string Text;
+        }
+
         /// <summary>Der zuletzt vom Benutzer eingegebene Filtertext (leer = kein Filter).</summary>
         public static string LastFilterText
         {
@@ -62,12 +77,25 @@ namespace BpPatch.Runtime.Plugin
                 if (!IsStudioFilterBox(control)) return;
 
                 string text = ReadText(control);
+                TextBoxState state;
+                if (!_fieldStates.TryGetValue(control, out state)) state = new TextBoxState();
+
                 if (string.IsNullOrWhiteSpace(text))
                 {
-                    // Leeres Feld: der alte Wert darf nicht zurueckkommen.
-                    ClearFilterText();
+                    // Nur loeschen, wenn der Benutzer das Feld geleert hat. Ein frisch
+                    // angelegtes Filterfeld (neuer Tab) darf den gemerkten Wert nicht
+                    // ueberschreiben.
+                    if (!string.IsNullOrEmpty(state.Text))
+                    {
+                        state.Text = text;
+                        ClearFilterText();
+                    }
                     return;
                 }
+
+                state.Text = text;
+                _fieldStates.Remove(control);
+                _fieldStates.Add(control, state);
                 StoreFilterText(text);
             }
             catch (Exception ex)

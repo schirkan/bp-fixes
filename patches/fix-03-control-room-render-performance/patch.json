@@ -1,0 +1,83 @@
+{
+  "rules": [
+    {
+      "targetAssembly": "AutomateUI",
+      "typeName": "AutomateUI.ctlControlRoom",
+      "methodName": "OnLoad",
+      "action": "injectHook",
+      "hookAssembly": "BpPatch.Runtime",
+      "hookType": "BpPatch.Runtime.Plugin.ControlRoomPerf",
+      "hookMethod": "OnLoadEnd",
+      "hookArgument": "this",
+      "hookPosition": "aftercall",
+      "hookAfterMethod": "hz"
+    },
+    {
+      "targetAssembly": "AutomateUI",
+      "typeName": "AutomateUI.ctlControlRoom",
+      "methodName": "hx",
+      "action": "injectHook",
+      "hookAssembly": "BpPatch.Runtime",
+      "hookType": "BpPatch.Runtime.Plugin.ControlRoomPerf",
+      "hookMethod": "OnQueueTreeStart",
+      "hookArgument": "this",
+      "hookPosition": "start"
+    },
+    {
+      "targetAssembly": "AutomateUI",
+      "typeName": "AutomateUI.ctlControlRoom",
+      "methodName": "hx",
+      "action": "injectHook",
+      "hookAssembly": "BpPatch.Runtime",
+      "hookType": "BpPatch.Runtime.Plugin.ControlRoomPerf",
+      "hookMethod": "OnQueueTreeEnd",
+      "hookArgument": "this",
+      "hookPosition": "end"
+    },
+    {
+      "targetAssembly": "AutomateUI",
+      "typeName": "AutomateUI.ctlControlRoom",
+      "methodName": "RefreshView",
+      "action": "injectHook",
+      "hookAssembly": "BpPatch.Runtime",
+      "hookType": "BpPatch.Runtime.Plugin.ControlRoomPerf",
+      "hookMethod": "OnRefreshStart",
+      "hookArgument": "this",
+      "hookPosition": "start"
+    },
+    {
+      "targetAssembly": "AutomateUI",
+      "typeName": "AutomateUI.ctlControlRoom",
+      "methodName": "RefreshView",
+      "action": "injectHook",
+      "hookAssembly": "BpPatch.Runtime",
+      "hookType": "BpPatch.Runtime.Plugin.ControlRoomPerf",
+      "hookMethod": "OnRefreshEnd",
+      "hookArgument": "this",
+      "hookPosition": "aftercall",
+      "hookAfterMethod": "hx"
+    },
+    {
+      "targetAssembly": "AutomateUI",
+      "typeName": "AutomateUI.ctlWorkQueueManagement",
+      "methodName": "RefreshView",
+      "action": "injectHook",
+      "hookAssembly": "BpPatch.Runtime",
+      "hookType": "BpPatch.Runtime.Plugin.ControlRoomPerf",
+      "hookMethod": "OnRefreshStart",
+      "hookArgument": "this",
+      "hookPosition": "start"
+    },
+    {
+      "targetAssembly": "AutomateUI",
+      "typeName": "AutomateUI.ctlWorkQueueManagement",
+      "methodName": "RefreshView",
+      "action": "injectHook",
+      "hookAssembly": "BpPatch.Runtime",
+      "hookType": "BpPatch.Runtime.Plugin.ControlRoomPerf",
+      "hookMethod": "OnRefreshEnd",
+      "hookArgument": "this",
+      "hookPosition": "end"
+    }
+  ]
+}

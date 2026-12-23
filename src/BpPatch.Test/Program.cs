@@ -266,12 +266,18 @@ namespace BpPatch.Test
 
             // IL der gepatchten Methoden lesen: erzwingt die Aufloesung der MemberRef
             var developViewType = patched.GetType("AutomateUI.ctlDevelopView", true);
+            var controlRoomType = patched.GetType("AutomateUI.ctlControlRoom", true);
+            var workQueueType = patched.GetType("AutomateUI.ctlWorkQueueManagement", true);
             foreach (var entry in new[]
             {
                 new { Type = groupTreeControl, Name = "aql" },
                 new { Type = groupTreeControl, Name = "aqm" },
                 new { Type = developViewType, Name = "OnLoad" },
                 new { Type = groupTreeControl, Name = "aps" },
+                new { Type = controlRoomType, Name = "OnLoad" },
+                new { Type = controlRoomType, Name = "hx" },
+                new { Type = controlRoomType, Name = "RefreshView" },
+                new { Type = workQueueType, Name = "RefreshView" },
             })
             {
                 var name = entry.Name;
@@ -596,6 +602,18 @@ namespace BpPatch.Test
             InvokePrivateNoArgs(textBox, "b");   // interne Commit-Methode des FilterTextBox
             Check("TC-1 Wert aus echtem Filterereignis gemerkt", StudioFilterHooks.LastFilterText == "Rechnung");
 
+            // TC-4: der alte Tab wird beim Wechsel entsorgt (frmApplication.ShowPage macht
+            // "mCurrPage.Dispose()"). Wenn dabei das gespeicherte Filterfeld geleert wird,
+            // geht der Wert verloren - das ist der Verdacht aus dem Studio-Test.
+            object controlOld = Activator.CreateInstance(controlType);
+            object textBoxOld = FindFieldByTypeName(controlOld, "FilterTextBox");
+            SetControlText(textBoxOld, "Rechnung");
+            InvokePrivateNoArgs(textBoxOld, "b");
+            Check("TC-4 Wert in der alten Instanz gemerkt", StudioFilterHooks.LastFilterText == "Rechnung");
+            var disposableOld = controlOld as IDisposable;
+            if (disposableOld != null) disposableOld.Dispose();
+            Check("TC-4 Wert ueberlebt das Dispose der alten Instanz", StudioFilterHooks.LastFilterText == "Rechnung");
+
             // TC-2: Tabwechsel - neue Instanz, Filterwert wird uebernommen
             object control2 = Activator.CreateInstance(controlType);
             object textBox2 = FindFieldByTypeName(control2, "FilterTextBox");
@@ -605,10 +623,10 @@ namespace BpPatch.Test
             if (tree2 != null)
             {
                 var tree = tree2 as System.Windows.Forms.TreeView;
-                var root = new System.Windows.Forms.TreeNode("Gruppen") { Name = "Gruppen" };
-                var group = new System.Windows.Forms.TreeNode("Rechnungen") { Name = "Rechnungen" };
-                group.Nodes.Add(new System.Windows.Forms.TreeNode("Rechnung 2024") { Name = "Rechnung 2024" });
-                group.Nodes.Add(new System.Windows.Forms.TreeNode("Einkauf") { Name = "Einkauf" });
+                var root = new System.Windows.Forms.TreeNode("Gruppen") { Name = "Gruppen", Text = "Gruppen" };
+                var group = new System.Windows.Forms.TreeNode("Rechnungen") { Name = "Rechnungen", Text = "Rechnungen" };
+                group.Nodes.Add(new System.Windows.Forms.TreeNode("Rechnung 2024") { Name = "Rechnung 2024", Text = "Rechnung 2024" });
+                group.Nodes.Add(new System.Windows.Forms.TreeNode("Einkauf") { Name = "Einkauf", Text = "Einkauf" });
                 root.Nodes.Add(group);
                 tree.Nodes.Add(root);
             }
@@ -633,6 +651,26 @@ namespace BpPatch.Test
                 tree.Nodes.Clear();
                 var tree1 = FindFieldByTypeName(control, "FilterableTreeView") as System.Windows.Forms.TreeView;
                 if (tree1 != null) tree1.Nodes.Clear();
+            }
+
+            // TC-5: ein Baum ausserhalb der Studio-View (z. B. Ressourcen, Warteschlangen)
+            // muss das Originalverhalten behalten: sofort filtern, Match auf den Anzeigenamen.
+            object control3 = Activator.CreateInstance(controlType);
+            var tree3 = FindFieldByTypeName(control3, "FilterableTreeView") as System.Windows.Forms.TreeView;
+            if (tree3 != null)
+            {
+                var root3 = new System.Windows.Forms.TreeNode("Gruppen") { Name = "G1", Text = "Gruppen" };
+                root3.Nodes.Add(new System.Windows.Forms.TreeNode("Anzeigename") { Name = "Datenname", Text = "Anzeigename" });
+                tree3.Nodes.Add(root3);
+                object textBox3 = FindFieldByTypeName(control3, "FilterTextBox");
+                SetControlText(textBox3, "Anzeigename");
+                InvokePublicNoArgs(control3, "RefreshTreeFilter");
+                PumpMessages(600);
+                Check("TC-5 Originalpfad filtert nach dem Anzeigenamen", CountTreeNodes(tree3.Nodes) == 2);
+                Check("TC-5 Trefferknoten bleibt erhalten", ContainsNode(tree3.Nodes, "Datenname"));
+                tree3.Nodes.Clear();
+                var d3 = control3 as IDisposable;
+                if (d3 != null) d3.Dispose();
             }
 
             // Explizit entsorgen (sonst wirft der Finalizer spaeter eine Ausnahme)
@@ -668,6 +706,20 @@ namespace BpPatch.Test
             return prop == null ? null : prop.GetValue(control, null) as string;
         }
 
+        private static void InvokePublicNoArgs(object instance, string methodName)
+        {
+            var method = instance.GetType().GetMethod(methodName, BindingFlags.Instance | BindingFlags.Public, null, Type.EmptyTypes, null);
+            if (method == null) throw new InvalidOperationException("Methode nicht gefunden: " + methodName);
+            method.Invoke(instance, null);
+        }
+
+        private static int CountTreeNodes(System.Windows.Forms.TreeNodeCollection nodes)
+        {
+            int count = 0;
+            foreach (System.Windows.Forms.TreeNode node in nodes) count += 1 + CountTreeNodes(node.Nodes);
+            return count;
+        }
+
         private static void InvokePrivateNoArgs(object instance, string methodName)
         {
             var method = instance.GetType().GetMethod(methodName, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public, null, Type.EmptyTypes, null);
@@ -684,13 +736,18 @@ namespace BpPatch.Test
             var asm = System.Reflection.Emit.AssemblyBuilder.DefineDynamicAssembly(
                 new AssemblyName("BpPatch.Test.Dynamic"), System.Reflection.Emit.AssemblyBuilderAccess.Run);
             var module = asm.DefineDynamicModule("main");
-            var builder = module.DefineType("FakeDevelopView", TypeAttributes.Public | TypeAttributes.Class);
+            // Der Typ heisst bewusst "ctlDevelopView" und erbt von Control - so bildet der
+            // Test den echten Aufbau ab (GroupTreeControl haengt in der ctlDevelopView) und
+            // der optimierte Studio-Pfad wird getestet.
+            var builder = module.DefineType("ctlDevelopView", TypeAttributes.Public | TypeAttributes.Class, typeof(System.Windows.Forms.Control));
             // DefineField auf einem TypeBuilder erzeugt immer ein Instanzfeld
             builder.DefineField("_gtGroups", groupTreeControlType, System.Reflection.FieldAttributes.Private);
             builder.DefineDefaultConstructor(MethodAttributes.Public);
             var viewType = builder.CreateType();
             var view = Activator.CreateInstance(viewType);
             viewType.GetField("_gtGroups", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(view, control);
+            var host = view as System.Windows.Forms.Control;
+            if (host != null) host.Controls.Add(control as System.Windows.Forms.Control);
             return view;
         }
 
