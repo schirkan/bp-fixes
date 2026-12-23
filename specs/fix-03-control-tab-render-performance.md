@@ -3,20 +3,9 @@
 Status: **Analyse**, noch kein Bau. Bezug: BPE 7.5.1.18099, decompiliert mit ILSpy 11.3
 (`src/decompiled/`, git-ignored).
 
-## Offene Zuordnungsfrage (wichtig)
-Blue Prism hat im Hauptfenster (`frmApplication`) einen Modul-Switcher mit den Tabs
-Welcome, Design Studio, Release Manager, **Control Room**, Review/Dashboard, Digital
-Exchange, System Manager und My Profile. Ein Tab exakt 'Control' gibt es dort nicht.
-Zwei Kandidaten:
-
-1. **Control Room** (`tpControlRoom` -> `ctlControlRoom`) - der einzige Tab mit 'Control' im Namen.
-2. ein Tab **innerhalb des Process Modellers** (`ctlProcessViewer` hat Tab-Seiten je Prozessseite
-   mit eigenem Paint-Handler) bzw. innerhalb der Stage-Properties-Dialoge
-   (`frmStageProperties*` mit je 18 TabControl-Treffern).
-
-Die Analyse unten bezieht sich auf den Control Room (Kandidat 1). Fuer Kandidat 2 waere
-der Paint-Pfad des Process Viewers (`pbView_Paint`, Zoom, Drag-and-drop) zu untersuchen.
-Fuer die Entscheidung wird ein Screenshot oder die genaue Position des Tabs gebraucht.
+## Ziel (bestaetigt am 23.12.2026)
+Es geht um den **Control Room** (`tpControlRoom` -> `ctlControlRoom`). Die Analyse unten
+bezieht sich ausschliesslich darauf.
 
 ## Analyse Control Room (belegt am Code)
 
@@ -76,3 +65,62 @@ Fuer die Entscheidung wird ein Screenshot oder die genaue Position des Tabs gebr
 - Zuordnung des Tabs (Control Room oder Process-Modeller-Tab) - Screenshot noetig
 - Testdaten im Zielsystem (Anzahl Queues/Gruppen/Rollen)
 - GUI-Messung im Studio
+## Vertiefte Analyse (Control Room)
+
+### 1. Knotenaufbau `ih(IGroup, TreeNode)` (:1819) - quadratischer Anteil
+Pro Gruppenmitglied: Knoten suchen/einfuegen, Tag/Text/Name setzen, `jj(treeNode,
+item.ImageKey)` (Icon-Key je Knoten), sortiertes Einfuegen (`ig`), Rekursion in Untergruppen.
+
+- **`IGroupExtensions.ContainsInSubtree(obj, GroupMemberType.Queue)`** wird **pro Gruppe**
+  aufgerufen. Das ist eine Tiefensuche durch den kompletten Teilbaum
+  (`ContainsInSubtree` -> `SearchFirst` -> `Scan`, belegt in `IGroupExtensions`).
+  Bei G Gruppen ist der Aufbau dadurch **O(G^2)** - dieselbe Klasse von Problem wie
+  `FindSubGroup` im Studio (Fix-01-Spec U4).
+- `jj(...)` setzt den Icon-Key je Knoten bei jedem Aufbau ( Bildlisten-/Ressourcen-Lookup).
+- am Ende werden die nicht mehr gueltigen Knoten entfernt (HashSet-Vergleich, unkritisch).
+
+### 2. `hx()` (:1582) - Server-Roundtrip und doppelte Materialisierung
+Beim **ersten** Oeffnen:
+- `GetTree(GroupTreeType.Queues, ..., fullReload: false, ...)` - Server-Roundtrip inkl.
+  effektiver Rechte je Queue und Gruppe (3 SQL-Abfragen je Gruppe, 1 je Mitglied)
+- `tree.GetFilteredView(QueueGroupMember.PassiveFilter)` - **Materialisierung 1**
+- `ih(filteredView.Root, mQueueNode)` - Knotenaufbau fuer alle passiven Queues
+- `app.gSv.GetControllableActiveQueueIds()` - weitere Serverabfrage
+- `tree.GetFilteredView(QueueGroupMember.ActiveAndControllableFilter(ids))` - **Materialisierung 2**
+- `ih(filteredView2.Root, mActiveQueueNode)` - **zweiter** Knotenaufbau fuer die aktiven Queues
+
+Bei jedem **Refresh** (`RefreshView()` -> `hx()`):
+- `groupTree.Reload()` - **erneuter Server-Roundtrip**
+- `groupTree2.RawTree.GetFilteredView(ActiveAndControllableFilter(...))` - **dritte
+  Materialisierung** (vom Rohbaum aus, also wieder der komplette Bestand)
+- `ih(...)` zweimal - beide Teilbaeume werden neu aufgebaut
+
+### 3. Flackern
+- `hz()` (:1676) kapselt den Aufbau in `BeginUpdate()/EndUpdate()`. Der Refresh-Pfad
+  `RefreshView()` -> `hx()` ruft `ih()` **ohne** diese Kapselung auf -> jeder Knotenaufbau
+  loest ein Repaint aus -> sichtbares Flackern.
+- `RefreshView()` wird zusaetzlich per `BeginInvoke(new c(RefreshView))` (:3351) asynchron
+  angestossen (Ausloeser: `frmApplication.ImportCompleted`) -> zwei Durchlaeufe hintereinander.
+- Der Refresh-Knopf (`ld` -> `RefreshView`) loest denselben teuren Pfad aus.
+
+### 4. Rechte Seite
+Bei Auswahl einer Queue erzeugt `jz(TreeNode)` (:2606) ein `ctlWorkQueueManagement`,
+das die Warteschlangen-Items vom Server laedt; `IRefreshable.RefreshView()` dort
+aktualisiert beide Listen (`mWorkQueueList.RefreshList()`, `mWorkQueueContents.RefreshList()`).
+
+### Massnahmen (Vorschlag, noch nicht gebaut)
+| # | Massnahme | Ort | Aufwand | Risiko | Wirkung |
+|---|---|---|---|---|---|
+| A | `RefreshView()` in `BeginUpdate()/EndUpdate()` kapseln, doppelte Anstossung entkoppeln (Dirty-Flag) | `ctlControlRoom.RefreshView` | klein | gering | hoch (Flackern) |
+| B | `ContainsInSubtree` je Gruppe durch **einen** Bottom-up-Durchlauf ersetzen (je Gruppe einmal gemerkt, ob sie eine Queue enthaelt) | `ih()` | mittel | mittel | hoch (O(G^2) -> O(n)) |
+| C | zweite Materialisierung vermeiden: aktive Queues aus dem bereits gefilterten View ableiten statt eigenem `GetFilteredView` | `hx()` | mittel | mittel | hoch |
+| D | Queue-Baum cachen und inkrementell aktualisieren statt `Reload()` + Vollaufbau | `hx()` | mittel-hoch | mittel | hoch |
+| E | Icon-Key je Knoten nur einmal je Aufbau zuweisen (statt bei jedem Rebuild) | `jj()` | klein | gering | mittel |
+| F | Rechteberechnung der Queues cachen (vgl. Fix-01 F/G) | `clsServer`/`AutomateAppCore` | mittel-hoch | mittel | mittel |
+
+### Messplan
+- Hooks in `ctlControlRoom.OnLoad`, `hx()`, `ih()`: Dauer, Knotenzahl, Gruppenzahl protokollieren,
+  Logformat wie Fix 01 (`StudioFilterPerf... Dauer=... ms`)
+- Kontrolllauf mit und ohne Patch, identische Daten
+- Testdaten: Anzahl Queues, Anzahl Queue-Gruppen, Anzahl Rollen/Berechtigungen
+- Zielwerte: Tabwechsel < 1 s sichtbar, kein Flackern
