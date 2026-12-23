@@ -6,13 +6,25 @@ namespace BpPatch.Runtime.Plugin
     /// <summary>Ziel der umgeleiteten Methoden. Der Hook-Code liegt ausserhalb der BP-Installation.</summary>
     public static class Hooks
     {
+        /// <summary>
+        /// Ziel der Logdatei. Reihenfolge: Umgebungsvariable (setzt der Launcher, damit
+        /// Launcher und Hooks in dieselbe Datei schreiben), dann das Basisverzeichnis der
+        /// aktuellen AppDomain, zuletzt das Temp-Verzeichnis als Rettung.
+        /// </summary>
         public static string LogPath
         {
             get
             {
                 var env = Environment.GetEnvironmentVariable("BP_PATCH_LOG");
                 if (!string.IsNullOrEmpty(env)) return env;
-                return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bp-patch.log");
+                try
+                {
+                    var baseDir = AppDomain.CurrentDomain.BaseDirectory;
+                    if (!string.IsNullOrEmpty(baseDir))
+                        return Path.Combine(baseDir, "bp-patch.log");
+                }
+                catch { }
+                return Path.Combine(Path.GetTempPath(), "bp-patch.log");
             }
         }
 

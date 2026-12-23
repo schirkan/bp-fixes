@@ -68,3 +68,14 @@ Fix: `[STAThread]` auf dem Einstiegspunkt des Launchers. Der Bootstrapper protok
 Apartment-Modus beim Start, damit der Zustand im Log nachweisbar ist.
 Merksatz: jede AppDomain, die eine WinForms-/OLE-Anwendung startet, muss aus einem
 STA-Thread erzeugt werden - sonst funktionieren Zwischenablage und Drag-and-drop nicht.
+
+## 2026-12-23 - Fix 02: Filterwert bereits beim Tippen merken, Logpfad vereinheitlichen
+- Das Blue-Prism-Filterereignis feuert erst ~1 s nach der letzten Eingabe (Timer im
+  FilterTextBox). Ein Tabwechsel in diesem Fenster verliert den Wert - deshalb merkt ein
+  neuer Hook in FilterTextBox.OnTextChanged den Text sofort. Scope ueber den Elternpfad
+  (GroupTreeControl), damit andere Blue-Prism-Filterfelder nicht mitgemerkt werden.
+- Der Launcher setzt BP_PATCH_LOG, damit Hooks und Launcher in dieselbe Logdatei schreiben.
+  Vorher lagen die Hook-Logs im Shadow-Verzeichnis - ohne Logzeile war nicht erkennbar,
+  ob ein Hook gelaufen ist.
+- Neue Integrationstests TC-1..TC-3 mit echten Blue-Prism-Typen (gepatchte AutomateUI.dll +
+  echte AutomateControls.dll) statt nur nachgebauten Typen.

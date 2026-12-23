@@ -20,6 +20,7 @@ namespace BpPatch.Test
     {
         private static int _failures;
 
+        [System.STAThread]
         private static int Main(string[] args)
         {
             if (args.Length >= 1 && args[0] == "--apartment")
@@ -332,6 +333,7 @@ namespace BpPatch.Test
             }
 
             RunFilterTests(shadowDir);
+            RunIntegrationTests(patched, shadowDir);
 
             Console.WriteLine();
             Console.WriteLine(_failures == 0 ? "ERGEBNIS: RAUCHTEST BESTANDEN" : "ERGEBNIS: " + _failures + " FEHLER");
@@ -541,6 +543,166 @@ namespace BpPatch.Test
                 if (ContainsNode(node.Nodes, name)) return true;
             }
             return false;
+        }
+
+
+        /// <summary>
+        /// Integrationstest mit den ECHTEN Blue-Prism-Typen (gepatchte AutomateUI.dll
+        /// + echte AutomateControls.dll aus der Installation):
+        ///
+        ///  TC-1  Echtes Filterfeld: Text setzen, Ereignis ausloesen -> Wert wird gemerkt
+        ///  TC-2  Tabwechsel: neue Instanz des GroupTreeControl, Filterwert wird gesetzt
+        ///  TC-3  Der gesetzte Filter wird angewandt (Debounce abwarten, Baum pruefen)
+        ///
+        /// Das entspricht dem Weg, den der Benutzer im Studio geht.
+        /// </summary>
+        private static void RunIntegrationTests(Assembly patched, string shadowDir)
+        {
+            Console.WriteLine();
+            Console.WriteLine("Fix 01/02 - Integrationstest mit echten Blue-Prism-Typen");
+
+            Type controlType;
+            try
+            {
+                controlType = patched.GetType("AutomateUI.GroupTreeControl", true);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("  [FAIL] GroupTreeControl nicht ladbar: " + ex.Message);
+                _failures++;
+                return;
+            }
+
+            object control;
+            try
+            {
+                control = Activator.CreateInstance(controlType);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("  [FAIL] GroupTreeControl nicht erzeugbar: " + ex.GetType().Name + ": " + ex.Message);
+                _failures++;
+                return;
+            }
+            Console.WriteLine("  [OK]   GroupTreeControl erzeugt");
+
+            object textBox = FindFieldByTypeName(control, "FilterTextBox");
+            Check("FilterTextBox am GroupTreeControl gefunden", textBox != null);
+            if (textBox == null) return;
+
+            // TC-1: echtes Filterfeld, echtes Ereignis
+            StudioFilterHooks.ClearFilterText();
+            SetControlText(textBox, "Rechnung");
+            InvokePrivateNoArgs(textBox, "b");   // interne Commit-Methode des FilterTextBox
+            Check("TC-1 Wert aus echtem Filterereignis gemerkt", StudioFilterHooks.LastFilterText == "Rechnung");
+
+            // TC-2: Tabwechsel - neue Instanz, Filterwert wird uebernommen
+            object control2 = Activator.CreateInstance(controlType);
+            object textBox2 = FindFieldByTypeName(control2, "FilterTextBox");
+            object tree2 = FindFieldByTypeName(control2, "FilterableTreeView");
+            Check("zweite Instanz hat eigenes Filterfeld", textBox2 != null && !ReferenceEquals(textBox, textBox2));
+
+            if (tree2 != null)
+            {
+                var tree = tree2 as System.Windows.Forms.TreeView;
+                var root = new System.Windows.Forms.TreeNode("Gruppen") { Name = "Gruppen" };
+                var group = new System.Windows.Forms.TreeNode("Rechnungen") { Name = "Rechnungen" };
+                group.Nodes.Add(new System.Windows.Forms.TreeNode("Rechnung 2024") { Name = "Rechnung 2024" });
+                group.Nodes.Add(new System.Windows.Forms.TreeNode("Einkauf") { Name = "Einkauf" });
+                root.Nodes.Add(group);
+                tree.Nodes.Add(root);
+            }
+
+            object view = CreateFakeDevelopView(controlType, control2);
+            StudioFilterHooks.RestoreFilterText(view);
+            Check("TC-2 Filterwert in der neuen Instanz gesetzt", ReadControlText(textBox2) == "Rechnung");
+
+            // TC-3: der gesetzte Filter wird angewandt (Debounce 300 ms + Nachlauf)
+            PumpMessages(1500);
+            if (tree2 != null)
+            {
+                var tree = tree2 as System.Windows.Forms.TreeView;
+                Check("TC-3 Treffer im Baum sichtbar", ContainsNode(tree.Nodes, "Rechnung 2024"));
+                Check("TC-3 Nicht-Treffer ausgeblendet", !ContainsNode(tree.Nodes, "Einkauf"));
+                var isFiltered = tree2.GetType().GetProperty("IsFiltered").GetValue(tree2, null);
+                Check("TC-3 Filterzustand gesetzt", isFiltered is bool && (bool)isFiltered);
+
+                // Aufraeumen: GroupTreeControl.Clear() laeuft ueber ClearGroupCache und
+                // erwartet fuer jeden Knoten ein IGroupMember im Tag - unsere Testknoten
+                // haben bewusst keinen. Deshalb vor dem Dispose den Baum leeren.
+                tree.Nodes.Clear();
+                var tree1 = FindFieldByTypeName(control, "FilterableTreeView") as System.Windows.Forms.TreeView;
+                if (tree1 != null) tree1.Nodes.Clear();
+            }
+
+            // Explizit entsorgen (sonst wirft der Finalizer spaeter eine Ausnahme)
+            var disposable = control as IDisposable;
+            if (disposable != null) disposable.Dispose();
+            var disposable2 = control2 as IDisposable;
+            if (disposable2 != null) disposable2.Dispose();
+            GC.KeepAlive(control);
+            GC.KeepAlive(control2);
+        }
+
+        private static object FindFieldByTypeName(object instance, string typeNameContains)
+        {
+            foreach (var field in instance.GetType().GetFields(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public))
+            {
+                if (field.FieldType.Name.IndexOf(typeNameContains, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                var value = field.GetValue(instance);
+                if (value != null) return value;
+            }
+            return null;
+        }
+
+        private static void SetControlText(object control, string text)
+        {
+            var prop = control.GetType().GetProperty("Text", BindingFlags.Instance | BindingFlags.Public);
+            if (prop != null && prop.CanWrite) prop.SetValue(control, text, null);
+        }
+
+        private static string ReadControlText(object control)
+        {
+            if (control == null) return null;
+            var prop = control.GetType().GetProperty("Text", BindingFlags.Instance | BindingFlags.Public);
+            return prop == null ? null : prop.GetValue(control, null) as string;
+        }
+
+        private static void InvokePrivateNoArgs(object instance, string methodName)
+        {
+            var method = instance.GetType().GetMethod(methodName, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public, null, Type.EmptyTypes, null);
+            if (method == null) throw new InvalidOperationException("Methode nicht gefunden: " + methodName);
+            method.Invoke(instance, null);
+        }
+
+        /// <summary>
+        /// Erzeugt einen Dummy-Typ mit einem privaten Feld vom Typ GroupTreeControl -
+        /// so wie es ctlDevelopView mit _gtGroups haelt.
+        /// </summary>
+        private static object CreateFakeDevelopView(Type groupTreeControlType, object control)
+        {
+            var asm = System.Reflection.Emit.AssemblyBuilder.DefineDynamicAssembly(
+                new AssemblyName("BpPatch.Test.Dynamic"), System.Reflection.Emit.AssemblyBuilderAccess.Run);
+            var module = asm.DefineDynamicModule("main");
+            var builder = module.DefineType("FakeDevelopView", TypeAttributes.Public | TypeAttributes.Class);
+            // DefineField auf einem TypeBuilder erzeugt immer ein Instanzfeld
+            builder.DefineField("_gtGroups", groupTreeControlType, System.Reflection.FieldAttributes.Private);
+            builder.DefineDefaultConstructor(MethodAttributes.Public);
+            var viewType = builder.CreateType();
+            var view = Activator.CreateInstance(viewType);
+            viewType.GetField("_gtGroups", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(view, control);
+            return view;
+        }
+
+        /// <summary>Pumpt die Nachrichtenwarteschlange - der Debounce-Timer braucht sie.</summary>
+        private static void PumpMessages(int milliseconds)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            while (watch.ElapsedMilliseconds < milliseconds)
+            {
+                System.Windows.Forms.Application.DoEvents();
+                System.Threading.Thread.Sleep(20);
+            }
         }
 
         /// <summary>

@@ -20,7 +20,9 @@
 - [ ] **Erneuter GUI-Test** nach der STA-Reparatur des Launchers (Zwischenablage/Paste im Login,
       Studio-Oberflaeche nach dem Login, Studio-Filterverhalten)
 - [ ] **GUI-Test Fix 02**: Martin prueft im Studio, ob der Filter beim Verlassen und Wiedereinsteigen
-      in den Studio-Tab erhalten bleibt (nur In-Memory, kein Neustart-Survivor)
+      in den Studio-Tab erhalten bleibt (nur In-Memory, kein Neustart-Survivor).
+      Technisch abgesichert durch Integrationstest TC-1..TC-3 mit echten BP-Typen
+      (der Wert wird jetzt bereits beim Tippen gemerkt, nicht erst beim Apply)
 - [x] **Fix 01 Stufe 1 gebaut**: `GroupTreeControl.aps` ersetzt (neue Engine-Aktion `replaceBodyWithThis`),
       Hook `StudioFilterPerf` mit Debounce (300 ms), gezieltem Expandieren, Match auf `TreeNode.Name`
       (OrdinalIgnoreCase, mit Fallback auf den lokalisierten Anzeigamenamen) und `ClearGroupCache`

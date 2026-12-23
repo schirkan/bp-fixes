@@ -30,12 +30,74 @@ namespace BpPatch.Runtime.Plugin
         {
             string text = ExtractText(value);
             if (string.IsNullOrWhiteSpace(text)) return;
+            StoreFilterText(text);
+        }
+
+        /// <summary>Merkt den Filtertext (nur bei Aenderung wird geloggt).</summary>
+        private static void StoreFilterText(string text)
+        {
             lock (typeof(StudioFilterHooks))
             {
                 if (string.Equals(_lastFilterText, text, StringComparison.Ordinal)) return;
                 _lastFilterText = text;
             }
             Hooks.TraceMethodCall("StudioFilter", "Filtertext gemerkt: " + text);
+        }
+
+        /// <summary>
+        /// Wird aufgerufen, wenn sich der Text im Filterfeld aendert (jeder Tastendruck).
+        /// Blue Prism feuert das eigentliche Filter-Ereignis erst rund eine Sekunde nach
+        /// der letzten Eingabe (eigener Timer im FilterTextBox) - bei einem schnellen
+        /// Tabwechsel ginge der Wert dabei verloren. Deshalb wird der getippte Text
+        /// sofort gemerkt.
+        ///
+        /// Nur das Filterfeld des Studio-Baums (GroupTreeControl) beruecksichtigt werden -
+        /// Blue Prism nutzt denselben FilterTextBox-Typ an mehreren Stellen.
+        /// </summary>
+        public static void CaptureFilterTextFromControl(object control)
+        {
+            try
+            {
+                if (control == null) return;
+                if (!IsStudioFilterBox(control)) return;
+
+                string text = ReadText(control);
+                if (string.IsNullOrWhiteSpace(text))
+                {
+                    // Leeres Feld: der alte Wert darf nicht zurueckkommen.
+                    ClearFilterText();
+                    return;
+                }
+                StoreFilterText(text);
+            }
+            catch (Exception ex)
+            {
+                Hooks.TraceMethodCall("StudioFilter", "Capture aus Filterfeld fehlgeschlagen: " + ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// Prueft, ob das Filterfeld zum Studio-Baum gehoert: der FilterTextBox liegt
+        /// direkt im GroupTreeControl (Controls.Add(cnk)), also reicht der Elternpfad.
+        /// </summary>
+        private static bool IsStudioFilterBox(object control)
+        {
+            object current = control;
+            for (int i = 0; i < 5 && current != null; i++)
+            {
+                if (current.GetType().Name == "GroupTreeControl") return true;
+                var parent = current.GetType().GetProperty("Parent", BindingFlags.Instance | BindingFlags.Public);
+                if (parent == null) return false;
+                current = parent.GetValue(current, null);
+            }
+            return false;
+        }
+
+        private static string ReadText(object control)
+        {
+            var prop = control.GetType().GetProperty("Text", BindingFlags.Instance | BindingFlags.Public);
+            if (prop == null) return null;
+            return prop.GetValue(control, null) as string;
         }
 
         /// <summary>Wird aufgerufen, wenn das Filterfeld geleert wird (FilterCleared).</summary>

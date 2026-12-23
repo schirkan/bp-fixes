@@ -33,6 +33,17 @@
       "hookArgument": "this",
       "hookPosition": "aftercall",
       "hookAfterMethod": "qb"
+    },
+    {
+      "targetAssembly": "AutomateControls",
+      "typeName": "AutomateControls.FilterTextBox",
+      "methodName": "OnTextChanged",
+      "action": "injectHook",
+      "hookAssembly": "BpPatch.Runtime",
+      "hookType": "BpPatch.Runtime.Plugin.StudioFilterHooks",
+      "hookMethod": "CaptureFilterTextFromControl",
+      "hookArgument": "this",
+      "hookPosition": "start"
     }
   ]
 }

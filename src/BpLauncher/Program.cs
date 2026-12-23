@@ -83,6 +83,9 @@ namespace BpLauncher
             }
 
             var logPath = Path.Combine(patchDir, "bp-patch.log");
+            // Die Hooks laufen in der AppDomain (Basis = Shadow-Verzeichnis). Ohne diese
+            // Umgebungsvariable schreiben sie in eine andere Datei als der Launcher.
+            Environment.SetEnvironmentVariable("BP_PATCH_LOG", logPath);
             var rules = PatchPlanLoader.Load(plan);
             Console.WriteLine("Regeln aus " + plan + ": " + rules.Count);
 

@@ -75,3 +75,41 @@ einem `try/finally`, eine Injektion vor dem letzten `ret` ergaebe ungueltiges IL
 - Der Original-Installationsordner bleibt unveraendert; die gepatchte `AutomateUI.dll` liegt im
   externen Shadow-Verzeichnis (`artifacts\\patchdir\\shadow`).
 - Rueckbau: einfach ohne den Launcher starten (Originalinstallation) bzw. `patch.json` entfernen.
+
+## Ergaenzung (23.12.2026, nach dem ersten GUI-Test)
+
+### Befund 1: der Filterwert war beim Tabwechsel weg
+Der urspruengliche Weg (Capture nur beim FilterTextChanged) verliert den Wert, wenn der
+Benutzer nach dem Tippen zuegig den Tab wechselt: Blue Prism feuert das FilterChanged-Ereignis
+erst rund eine Sekunde nach der letzten Eingabe (eigener 1000-ms-Timer im FilterTextBox,
+oder beim Fokussieren/Escape). Wird vorher gewechselt, feuert das Ereignis nie.
+
+Loesung: neuer Hook in AutomateControls.FilterTextBox.OnTextChanged (Regel auf
+AutomateControls.dll, hookArgument this) - der getippte Text wird sofort gemerkt. Damit das
+Studio-Filterfeld nicht mit anderen Blue-Prism-Filtern kollidiert, wird der Elternpfad
+geprueft: der FilterTextBox liegt direkt im GroupTreeControl (Controls.Add(cnk)), nur dieser
+wird beruecksichtigt. Ein leeres Feld loescht den gemerkten Wert (wie FilterCleared).
+
+### Befund 2: die Hook-Logs landeten in einer anderen Datei
+Die Hooks laufen in der AppDomain (Basis = Shadow-Verzeichnis) und schrieben deshalb nach
+artifacts/patchdir/shadow/bp-patch.log, waehrend der Launcher nach
+artifacts/patchdir/bp-patch.log schreibt. Ohne Logzeile war nicht unterscheidbar, ob ein Hook
+ueberhaupt gelaufen ist. Der Launcher setzt jetzt BP_PATCH_LOG (die Umgebungsvariable wird in
+die AppDomain vererbt), Hooks.LogPath faellt zusaetzlich auf das Temp-Verzeichnis zurueck.
+
+### Testfaelle (Integrationstest mit echten Blue-Prism-Typen)
+BpPatch.Test.exe --smoke <gepatchteAutomateUI.dll> <shadow> enthaelt jetzt einen
+Integrationstest mit den echten Typen (gepatchte AutomateUI.dll + echte AutomateControls.dll
+aus der Installation):
+
+- TC-1 echtes FilterTextBox: Text setzen, interne Commit-Methode ausloesen ->
+  FilterTextChanged -> gepatchtes aql -> Wert ist gemerkt
+- TC-2 Tabwechsel: zweite Instanz des GroupTreeControl erzeugen, Restore ausfuehren ->
+  Filterfeld der neuen Instanz enthaelt den alten Wert
+- TC-3 der wiederhergestellte Filter wird angewandt (Debounce abwarten) -> Treffer sichtbar,
+  Nicht-Treffer ausgeblendet, IsFiltered gesetzt
+
+Nebenbefund aus dem Test: GroupTreeControl.arl (in ClearGroupCache) dereferenziert
+item.Tag as IGroupMember ohne Nullpruefung - ein Knoten ohne IGroupMember-Tag laesst
+ClearGroupCache mit einer NullReferenceException enden. In Blue Prism selbst ist das
+unproblematisch (alle Knoten tragen ein Tag), im Test wurde es deshalb aufgeraeumt.
