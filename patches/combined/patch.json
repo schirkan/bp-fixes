@@ -1,0 +1,47 @@
+{
+  "rules": [
+    {
+      "targetAssembly": "AutomateUI",
+      "typeName": "AutomateUI.GroupTreeControl",
+      "methodName": "aps",
+      "action": "replaceBodyWithThis",
+      "hookAssembly": "BpPatch.Runtime",
+      "hookType": "BpPatch.Runtime.Plugin.StudioFilterPerf",
+      "hookMethod": "OnFilterRequested"
+    },
+    {
+      "targetAssembly": "AutomateUI",
+      "typeName": "AutomateUI.GroupTreeControl",
+      "methodName": "aql",
+      "action": "injectHook",
+      "hookAssembly": "BpPatch.Runtime",
+      "hookType": "BpPatch.Runtime.Plugin.StudioFilterHooks",
+      "hookMethod": "CaptureFilterText",
+      "hookArgument": "param2",
+      "hookPosition": "start"
+    },
+    {
+      "targetAssembly": "AutomateUI",
+      "typeName": "AutomateUI.GroupTreeControl",
+      "methodName": "aqm",
+      "action": "injectHook",
+      "hookAssembly": "BpPatch.Runtime",
+      "hookType": "BpPatch.Runtime.Plugin.StudioFilterHooks",
+      "hookMethod": "ClearFilterText",
+      "hookArgument": "none",
+      "hookPosition": "start"
+    },
+    {
+      "targetAssembly": "AutomateUI",
+      "typeName": "AutomateUI.ctlDevelopView",
+      "methodName": "OnLoad",
+      "action": "injectHook",
+      "hookAssembly": "BpPatch.Runtime",
+      "hookType": "BpPatch.Runtime.Plugin.StudioFilterHooks",
+      "hookMethod": "RestoreFilterText",
+      "hookArgument": "this",
+      "hookPosition": "aftercall",
+      "hookAfterMethod": "qb"
+    }
+  ]
+}

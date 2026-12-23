@@ -27,6 +27,11 @@ eigenen Launcher bzw. eine Shadow-Anwendungsbasis.
 - **Fix 02 umgesetzt (In-Memory)**: 3 IL-Hooks in `AutomateUI.dll` (Filter merken/leeren/wiederherstellen),
   Wert liegt ausschliesslich im Speicher der externen Runtime-Assembly.
   Plan: `patches/fix-02-studio-filter-memory/patch.json`, Spec: `specs/fix-02-studio-tree-filter-persistenz.md`
+- **Fix 01 Stufe 1 umgesetzt**: der komplette Filterlauf in `GroupTreeControl.aps` wird durch den Hook
+  `StudioFilterPerf` ersetzt (neue Engine-Aktion `replaceBodyWithThis`): Debounce 300 ms, gezieltes
+  Expandieren der Trefferpfade, Match auf `TreeNode.Name` mit `OrdinalIgnoreCase` (Fallback auf den
+  lokalisierten Anzeigamenamen), `ClearGroupCache` nur zu Beginn einer Filtersitzung.
+  Plan: `patches/fix-01-studio-treeview-filter-performance/patch.json`, Spec: `specs/fix-01-...md`
 - **Verifikation**: `BpPatch.Inspect` (statischer IL-Nachweis), `BpPatch.Test` (Logik-, Restore- und
   Laufzeit-Rauchtest inkl. JIT-Compile der gepatchten Methoden), `BpLauncher --prepare-only` (Patch ohne App-Start)
 - Offen: GUI-Test Fix 02 (nur Martin im Studio), Freigabe/Bau Fix 01, Zielsysteme, Deployment-Skript
@@ -56,9 +61,12 @@ eigenen Launcher bzw. eine Shadow-Anwendungsbasis.
 - `src/BpPatch.Inspect` - statische Verifikation einer gepatchten Assembly (IL + Hook-Referenzen)
 - `src/BpPatch.Test` - Logik-/Restore-Test und Laufzeit-Rauchtest der gepatchten Assembly
 - `patches/fix-02-studio-filter-memory` - Patch-Plan Fix 02 (In-Memory-Filter)
+- `patches/fix-01-studio-treeview-filter-performance` - Patch-Plan Fix 01 (Filter-Performance)
+- `patches/combined` - Plan mit beiden Fixes (Deployment-Plan, `scripts/run-fixes.ps1`)
 - `patches/demo-trace` - Demo-Plan (`patch.json`) + Beschreibung
 - `scripts/build.ps1`, `scripts/decompile.ps1`, `scripts/run-demo.ps1`, `scripts/deploy-target.ps1`
 - `scripts/run-fix02.ps1` - Start des Studios mit Fix-02-Patch (GUI-Test durch Martin)
+- `scripts/run-fixes.ps1` - Start des Studios mit beiden Fixes (GUI-/Performance-Test durch Martin)
 
 ## Konventionen
 - Patch = Plan (`patch.json`) + Quellcode/IL-Transformation + Apply-/Restore-Pfad
@@ -68,8 +76,8 @@ eigenen Launcher bzw. eine Shadow-Anwendungsbasis.
 - Andere BP-Projekte im Workspace nur **lesend** als Referenz
 
 ## Offene Punkte
-1. GUI-Test Fix 02 durch Martin (Filter bleibt beim Verlassen/Wiedereinsteigen in den Studio-Tab erhalten);
-   Freigabe zum Bau von Fix 01 (Empfehlung: Stufe 1 = Debounce + kein ExpandAll + Match auf Daten + Cache nicht pro Tastendruck leeren)
+1. GUI-Test Fix 02 durch Martin (Filter bleibt beim Verlassen/Wiedereinsteigen in den Studio-Tab erhalten)
+   und GUI-/Performance-Test Fix 01 (Tastendruckreaktion, Filterlauf-Dauer, Logzeilen `StudioFilterPerf.`) - beide ueber `scripts/run-fixes.ps1`
 2. Messaufbau/Testdaten fuer die Performance-Vergleichsmessung (Prozess-/Rollenanzahl)
 3. Zielsystem(e): Blue-Prism-Version, Installationspfad, Benutzerrechte, Startweg (Verknuepfung/Task)?
 4. Soll Variante D (Out-of-Process-Extension via JavaScriptInvoker/DotNetGateway/Named Pipes) parallel evaluiert werden?

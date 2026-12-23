@@ -1,7 +1,61 @@
-# Fix 01 - Performance der Filterung im Studio-Treeview (Analyse)
+# Fix 01 - Performance der Filterung im Studio-Treeview
 
-Status: **nur Analyse**, noch kein Bau. Bezug: BPE 7.5.1.18099, decompiliert mit ILSpy 11.3
-(`src/decompiled/`, git-ignored).
+Status: **Stufe 1 gebaut** (A + C + D + E), 2026-12-23. Bezug: BPE 7.5.1.18099, decompiliert
+mit ILSpy 11.3 (`src/decompiled/`, git-ignored). Der gueltige GUI- und Performance-Test
+im Zielsystem steht noch aus.
+
+## Umsetzung (Stufe 1)
+
+Der gesamte Filterlauf wird ersetzt: `GroupTreeControl.aps(string)` (der einzige Aufruf der
+die Filterung ausloest) bekommt einen neuen Rumpf, der nur noch unseren Hook aufruft:
+
+    ldarg.0                                  // this = GroupTreeControl
+    ldarg a                                  // der Filtertext
+    call BpPatch.Runtime.Plugin.StudioFilterPerf::OnFilterRequested
+    ret
+
+Patch-Plan: `patches/fix-01-studio-treeview-filter-performance/patch.json`
+(Aktion `replaceBodyWithThis` - neu in der Patch-Engine, uebergibt `this` an den Hook).
+
+Der Hook `StudioFilterPerf` (in `src/BpPatch.Runtime/StudioFilterPerf.cs`) macht:
+
+| Massnahme | Umsetzung |
+|---|---|
+| **A - Debounce** | `OnFilterRequested` startet einen WinForms-Timer (300 ms) neu; der Filter laeuft erst nach Ruhe. Leerer Filtertext wird sofort angewandt. Der Timer wird beim Dispose des Controls entfernt. |
+| **C - gezieltes Expandieren** | Statt `ExpandAll()` wird pro Treffer nur der unterste noch eingeklappte Vorfahre aufgeklappt - der Treffer selbst bleibt zu. |
+| **D - Match auf Daten** | Match auf `TreeNode.Name` (der echte Datenname) mit `OrdinalIgnoreCase`. Zusatzlich wird `TreeNode.Text` (lokalisierter Anzeigename) als Fallback geprueft, damit die Suche in einer lokalisierten Oberflaeche weiterhin greift - ebenfalls `OrdinalIgnoreCase`. |
+| **E - Cache nicht pro Tastendruck** | `ClearGroupCache()` wird nur beim Start einer Filtersitzung aufgerufen, nicht bei jedem Tastendruck. |
+
+Die Snapshot-/Klon-Logik von `FilterableTreeView` (private `TreeState`) wird weiter genutzt,
+damit `ClearFilter()` den Originalbaum wiederherstellt - nur Prune und Expand sind neu.
+Die Zustandsklasse wird ueber ihre **Form** gefunden (verschachtelter Typ mit
+TreeView-Konstruktor + Restore-Methode), nicht ueber den obfuskierten Namen.
+
+Nebenwirkungen, die bewusst so gewaehlt sind:
+- `mIsFiltered` des GroupTreeControl wird vom Hook gesetzt (die Original-Zuweisung
+  `mIsFiltered = tvGroups.IsFiltered` entfaellt mit dem ersetzten Rumpf).
+- Das `FilterApplied`-Ereignis des TreeViews wird per Reflection ausgeloest, damit sich
+  das Verhalten gegenueber dem Original nicht aendert.
+- Der Gruppen-Cache wird nicht mehr bei jedem Tastendruck geleert. Beim Neuaufbau des
+  Baums (`GroupTreeControl.Clear()`) wird er weiterhin geleert - dort wird es gebraucht.
+
+## Stufe 2 (noch offen, bewusst nicht gebaut)
+- **B - kein Klonen**: der Snapshot klont den Baum weiterhin vollstaendig (O(n) je Filterlauf).
+  Verlustlos moeglich, wenn die entfernten Aeste separat gemerkt und beim Leeren zurueckgehaengt werden.
+- **F - Gruppen-Index**: `GetSourceGroup` per Dictionary statt `FindSubGroup`-DFS.
+- **G - Rechteabfragen buendeln** (Reload-Pfad) und **H - Filter im Modell** (strukturelle Loesung).
+
+## Nachweis (automatisiert)
+- `BpPatch.Inspect`: IL von `aps` = `ldarg.0 / ldarg a / call StudioFilterPerf::OnFilterRequested / ret`;
+  Hook-Referenz und `AssemblyRef` auf `BpPatch.Runtime` vorhanden.
+- `BpPatch.Test --smoke`: `RuntimeHelpers.PrepareMethod` kompiliert `aps` fehlerfrei
+  (IL gueltig), der Hook laeuft ueber die Assembly-Grenze.
+- `BpPatch.Test` (Filtertest gegen den **echten** `FilterableTreeView` aus der Installation):
+  genau ein Treffer, nicht treffende Aeste entfernt, Elternknoten erhalten, Pfad zum Treffer
+  aufgeklappt, Treffer selbst zu, `IsFiltered` gesetzt, `ClearFilter` stellt den Baum wieder her,
+  lokalisierter Anzeigename wird weiterhin gefunden.
+- Offen: **GUI- und Performance-Test im Zielsystem** (Dauer pro Tastendruck, Knotenzahl) sowie
+  der Vergleich mit dem ungepatchten Stand.
 
 ## Betroffene views (belegt)
 

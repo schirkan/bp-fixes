@@ -43,3 +43,15 @@ try/finally erzeugt ungueltiges IL (InvalidProgramException beim JIT-Compile). L
 Position `aftercall` einfuehren (Injektion mitten in der Methode, direkt nach einem Aufruf)
 und Position `end` bei finally-/Fault-Handlern ablehnen. Restore-Hook sitzt damit direkt nach
 dem Aufruf von `qb` in `ctlDevelopView.OnLoad` - dort sind Prozess- und Objektbaum fertig.
+
+## 2026-12-23 - Fix 01 Stufe 1: Filterlauf ersetzen statt Einzelpatchen
+Stufe 1 (A + C + D + E) wird nicht als Serie von Kleinstpatchen umgesetzt, sondern der
+komplette Filterlauf in `GroupTreeControl.aps` wird durch einen Hook ersetzt. Grund: A (Debounce)
+und E (Cache) liegen in dieser Methode, C (Expand) und D (Match) in `FilterableTreeView`.
+Ein gemeinsamer Hook kann alle vier Massnahmen konsistent ausfuehren und den Filterzustand
+(FilterState, `IsFiltered`) mitpflegen. Die Snapshot-/Klon-Logik von `FilterableTreeView`
+wird bewusst weiterverwendet, damit `ClearFilter` den Originalbaum wiederherstellt;
+ein Klon-Verzicht (Massnahme B) bleibt Stufe 2.
+Folge: die Engine brauchte `replaceBodyWithThis` (Hook bekommt `this`), und die
+Parameterbehandlung musste korrigiert werden - dnlib fuehrt den `this`-Parameter bei
+Instanzmethoden in der Parameterliste mit.

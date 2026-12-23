@@ -1,0 +1,13 @@
+{
+  "rules": [
+    {
+      "targetAssembly": "AutomateUI",
+      "typeName": "AutomateUI.GroupTreeControl",
+      "methodName": "aps",
+      "action": "replaceBodyWithThis",
+      "hookAssembly": "BpPatch.Runtime",
+      "hookType": "BpPatch.Runtime.Plugin.StudioFilterPerf",
+      "hookMethod": "OnFilterRequested"
+    }
+  ]
+}

@@ -113,6 +113,7 @@ namespace BpPatch.Test
                 new { Type = groupTreeControl, Name = "aql" },
                 new { Type = groupTreeControl, Name = "aqm" },
                 new { Type = developViewType, Name = "OnLoad" },
+                new { Type = groupTreeControl, Name = "aps" },
             })
             {
                 var name = entry.Name;
@@ -172,6 +173,8 @@ namespace BpPatch.Test
                 var cleared = (string)hookType.GetProperty("LastFilterText").GetValue(null, null);
                 Check("Hook-Zustand laesst sich zuruecksetzen", cleared == string.Empty);
             }
+
+            RunFilterTests(shadowDir);
 
             Console.WriteLine();
             Console.WriteLine(_failures == 0 ? "ERGEBNIS: RAUCHTEST BESTANDEN" : "ERGEBNIS: " + _failures + " FEHLER");
@@ -265,6 +268,124 @@ namespace BpPatch.Test
             public FakeDevelopView(FakeGroupTreeControl tree) { _groupTreeControl = tree; }
         }
 
+
+        /// <summary>
+        /// Fix 01: Test der neuen Filterlogik gegen den echten FilterableTreeView
+        /// aus der Blue-Prism-Installation (Shadow-Verzeichnis).
+        /// Geprueft werden: Match auf den Daten-Namen, Zuschneiden der nicht
+        /// treffenden Aeste, gezieltes Expandieren und das Zuruecksetzen des Filters.
+        /// </summary>
+        private static void RunFilterTests(string shadowDir)
+        {
+            Console.WriteLine();
+            Console.WriteLine("Fix 01 - Test der Filterlogik (echter FilterableTreeView)");
+
+            string controls = Path.Combine(shadowDir, "AutomateControls.dll");
+            if (!File.Exists(controls))
+            {
+                Console.WriteLine("  [FAIL] AutomateControls.dll nicht gefunden: " + controls);
+                _failures++;
+                return;
+            }
+
+            Type treeType;
+            object tree;
+            try
+            {
+                var assembly = Assembly.LoadFrom(controls);
+                treeType = assembly.GetType("AutomateControls.Trees.FilterableTreeView", true);
+                tree = Activator.CreateInstance(treeType);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("  [FAIL] FilterableTreeView nicht ladbar: " + ex.Message);
+                _failures++;
+                return;
+            }
+            Console.WriteLine("  [OK]   FilterableTreeView geladen");
+
+            var treeView = tree as System.Windows.Forms.TreeView;
+            var root = new System.Windows.Forms.TreeNode("Gruppen") { Name = "Gruppen" };
+            var group = new System.Windows.Forms.TreeNode("Rechnungen") { Name = "Rechnungen" };
+            var match = new System.Windows.Forms.TreeNode("Rechnung 2024") { Name = "Rechnung 2024" };
+            var other = new System.Windows.Forms.TreeNode("Einkauf") { Name = "Einkauf" };
+            group.Nodes.Add(match);
+            group.Nodes.Add(other);
+            root.Nodes.Add(group);
+            // Knoten mit lokalisiertem Anzeigename (Text) und abweichendem Daten-Namen (Name)
+            var localised = new System.Windows.Forms.TreeNode("Prozess Deutsch") { Name = "RawProcess" };
+            root.Nodes.Add(localised);
+            treeView.Nodes.Add(root);
+
+            // Handle erzeugen: Expand-Zustaende werden nur mit vorhandenem Fenster-Handle gefuehrt
+            try { var _ = treeView.Handle; } catch { }
+
+            int matches = 0;
+            try
+            {
+                matches = StudioFilterPerf.FilterTreeView(treeView, "RECHNUNG 2024");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("  [FAIL] FilterTreeView geworfen: " + ex.GetType().Name + ": " + ex.Message);
+                _failures++;
+                return;
+            }
+
+            Check("Genau ein Treffer gefunden", matches == 1);
+            Check("Trefferknoten ist vorhanden", ContainsNode(treeView.Nodes, "Rechnung 2024"));
+            Check("Nicht treffender Ast ist entfernt", !ContainsNode(treeView.Nodes, "Einkauf"));
+            Check("Elternknoten bleibt erhalten", ContainsNode(treeView.Nodes, "Rechnungen"));
+            // Nach dem Filtern enthaelt der TreeView Klone - deshalb die Knoten
+            // im Baum suchen und nicht die Originalobjekte pruefen.
+            var groupInTree = FindNode(treeView.Nodes, "Rechnungen");
+            var matchInTree = FindNode(treeView.Nodes, "Rechnung 2024");
+            Check("Pfad zum Treffer ist aufgeklappt", groupInTree != null && groupInTree.IsExpanded);
+            Check("Treffer selbst bleibt zu (gezieltes Expandieren)", matchInTree != null && !matchInTree.IsExpanded);
+
+            var isFiltered = treeType.GetProperty("IsFiltered").GetValue(tree, null);
+            Check("FilterableTreeView meldet Filterzustand", isFiltered is bool && (bool)isFiltered);
+
+            // ClearFilter muss den Originalbaum wiederherstellen
+            treeType.GetMethod("ClearFilter", Type.EmptyTypes).Invoke(tree, null);
+            Check("ClearFilter stellt den Baum wieder her", ContainsNode(treeView.Nodes, "Einkauf"));
+
+            // Fallback: der lokalisierte Anzeigename muss weiterhin treffen
+            int localisedMatches = 0;
+            try
+            {
+                localisedMatches = StudioFilterPerf.FilterTreeView(treeView, "prozess deutsch");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("  [FAIL] zweiter Filterlauf geworfen: " + ex.Message);
+                _failures++;
+            }
+            Check("Lokalisierter Anzeigename wird gefunden", localisedMatches == 1);
+            Check("Treffer mit abweichendem Daten-Namen vorhanden", ContainsNode(treeView.Nodes, "RawProcess"));
+        }
+
+        private static System.Windows.Forms.TreeNode FindNode(System.Windows.Forms.TreeNodeCollection nodes, string name)
+        {
+            foreach (System.Windows.Forms.TreeNode node in nodes)
+            {
+                if (node.Name == name) return node;
+                var child = FindNode(node.Nodes, name);
+                if (child != null) return child;
+            }
+            return null;
+        }
+
+        private static bool ContainsNode(System.Windows.Forms.TreeNodeCollection nodes, string name)
+        {
+            foreach (System.Windows.Forms.TreeNode node in nodes)
+            {
+                if (node.Name == name) return true;
+                if (ContainsNode(node.Nodes, name)) return true;
+            }
+            return false;
+        }
+
         /// <summary>
         /// Loest die call-Tokens im IL auf und liefert die Hook-Methoden.
         /// Das erzwingt die Aufloesung des AssemblyRef auf BpPatch.Runtime zur Laufzeit.
@@ -285,7 +406,7 @@ namespace BpPatch.Test
                     var method = member as MethodBase;
                     if (method == null) continue;
                     string owner = method.DeclaringType == null ? "?" : method.DeclaringType.FullName;
-                    if (owner.IndexOf("StudioFilterHooks", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    if (owner.IndexOf("BpPatch.Runtime.Plugin", StringComparison.OrdinalIgnoreCase) < 0) continue;
                     result.Add(owner + "." + method.Name);
                 }
                 catch { }

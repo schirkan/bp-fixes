@@ -13,4 +13,8 @@
   <ItemGroup>
     <PackageReference Include="dnlib" Version="3.6.0" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Fuer den Debounce-Timer und den Zugriff auf den TreeView -->
+    <Reference Include="System.Windows.Forms" />
+  </ItemGroup>
 </Project>

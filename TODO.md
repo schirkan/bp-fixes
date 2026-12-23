@@ -19,7 +19,12 @@
 ## Offen
 - [ ] **GUI-Test Fix 02**: Martin prueft im Studio, ob der Filter beim Verlassen und Wiedereinsteigen
       in den Studio-Tab erhalten bleibt (nur In-Memory, kein Neustart-Survivor)
-- [ ] Freigabe/Bau Fix 01 (Stufe 1: Debounce, kein ExpandAll, Match auf Daten, Cache nicht leeren)
+- [x] **Fix 01 Stufe 1 gebaut**: `GroupTreeControl.aps` ersetzt (neue Engine-Aktion `replaceBodyWithThis`),
+      Hook `StudioFilterPerf` mit Debounce (300 ms), gezieltem Expandieren, Match auf `TreeNode.Name`
+      (OrdinalIgnoreCase, mit Fallback auf den lokalisierten Anzeigamenamen) und `ClearGroupCache`
+      nur zu Beginn einer Filtersitzung; Tests gegen den echten `FilterableTreeView` gruen
+- [ ] **GUI-/Performance-Test Fix 01** im Studio: Tastendruckreaktion, Filterlauf-Zeit, Knotenzahl
+      (Logzeilen `StudioFilterPerf.Filter angewandt: ...`); Vergleich mit dem ungepatchten Stand
 - [ ] Messaufbau fuer Performance-Vergleich (Testdaten: Prozess-/Gruppen-/Rollenanzahl, Zielwerte)
 - [ ] Zielsystem(e) festlegen (BP-Version, Pfade, Benutzerrechte, Startweg)
 - [ ] Apply-/Restore-Skript fuer das Zielsystem (`scripts/deploy-target.ps1` ist vorbereitet)

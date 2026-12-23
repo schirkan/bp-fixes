@@ -42,7 +42,9 @@ namespace BpPatch.Runtime
                         try
                         {
                             if (string.Equals(rule.Action, "replaceBody", StringComparison.OrdinalIgnoreCase))
-                                ReplaceBody(module, method, rule, log);
+                                ReplaceBody(module, method, rule, log, false);
+                            else if (string.Equals(rule.Action, "replaceBodyWithThis", StringComparison.OrdinalIgnoreCase))
+                                ReplaceBody(module, method, rule, log, true);
                             else if (string.Equals(rule.Action, "injectHook", StringComparison.OrdinalIgnoreCase))
                                 InjectHook(module, method, rule, log);
                             else
@@ -80,7 +82,13 @@ namespace BpPatch.Runtime
             log?.Invoke("PatchEngine: trace " + method.DeclaringType.FullName + "." + method.Name);
         }
 
-        private static void ReplaceBody(ModuleDefMD module, MethodDef method, PatchRule rule, Action<string> log)
+        /// <summary>
+        /// Ersetzt den Methodenrumpf durch einen Aufruf der Hook-Methode.
+        /// Bei passThis=true bekommt die Hook-Methode zusaetzlich das Zielobjekt
+        /// (this) als erstes Argument - noetig, wenn der Hook auf den Zustand des
+        /// aufrufenden Controls zugreifen soll (z. B. TreeView, Filter-Cache).
+        /// </summary>
+        private static void ReplaceBody(ModuleDefMD module, MethodDef method, PatchRule rule, Action<string> log, bool passThis)
         {
             if (method.IsAbstract || method.ImplMap != null || method.Body == null) return;
             if (method.HasGenericParameters) { log?.Invoke("PatchEngine: generische Methode uebersprungen " + method.Name); return; }
@@ -91,9 +99,29 @@ namespace BpPatch.Runtime
             var hookMethod = hookType.GetMethod(rule.HookMethod, BindingFlags.Public | BindingFlags.Static);
             if (hookMethod == null) { log?.Invoke("PatchEngine: Hook-Methode nicht gefunden " + rule.HookMethod); return; }
 
-            var targetParams = method.Parameters.Select(p => p.Type.FullName).ToList();
-            var hookParams = hookMethod.GetParameters().Select(p => p.ParameterType.FullName).ToList();
-            if (targetParams.Count != hookParams.Count || !targetParams.SequenceEqual(hookParams))
+            // dnlib fuehrt bei Instanzmethoden den this-Parameter in der Parameterliste mit.
+            // Fuer den Vergleich und das erzeugte IL werden nur die echten Parameter verwendet.
+            var realParams = GetRealParameters(method);
+            var targetParams = realParams.Select(p => p.Type.FullName).ToList();
+            var hookParamList = hookMethod.GetParameters();
+            var hookParams = hookParamList.Select(p => p.ParameterType.FullName).ToList();
+
+            if (passThis)
+            {
+                if (method.IsStatic) { log?.Invoke("PatchEngine: this ist bei statischer Methode nicht moeglich: " + method.Name); return; }
+                if (hookParams.Count != targetParams.Count + 1 || hookParams[0] != typeof(object).FullName)
+                {
+                    log?.Invoke("PatchEngine: Hook-Signatur passt nicht (this + " + string.Join(",", targetParams) + " vs " + string.Join(",", hookParams) + ")");
+                    return;
+                }
+                var rest = hookParams.Skip(1).ToList();
+                if (!rest.SequenceEqual(targetParams))
+                {
+                    log?.Invoke("PatchEngine: Hook-Parameter passen nicht (" + string.Join(",", targetParams) + " vs " + string.Join(",", rest) + ")");
+                    return;
+                }
+            }
+            else if (targetParams.Count != hookParams.Count || !targetParams.SequenceEqual(hookParams))
             {
                 log?.Invoke("PatchEngine: Hook-Signatur passt nicht (" + string.Join(",", targetParams) + " vs " + string.Join(",", hookParams) + ")");
                 return;
@@ -104,11 +132,29 @@ namespace BpPatch.Runtime
             body.Instructions.Clear();
             body.Variables.Clear();
             body.ExceptionHandlers.Clear();
-            for (int i = 0; i < method.Parameters.Count; i++)
-                body.Instructions.Add(Instruction.Create(OpCodes.Ldarg, method.Parameters[i]));
+            if (passThis) body.Instructions.Add(Instruction.Create(OpCodes.Ldarg_0));
+            for (int i = 0; i < realParams.Count; i++)
+            {
+                // Der Parameter-Operand traegt den Index aus den Metadaten - bei
+                // Instanzmethoden beginnt ldarg.1 mit dem ersten echten Parameter.
+                body.Instructions.Add(Instruction.Create(OpCodes.Ldarg, realParams[i]));
+            }
             body.Instructions.Add(Instruction.Create(OpCodes.Call, importedHook));
             body.Instructions.Add(Instruction.Create(OpCodes.Ret));
-            log?.Invoke("PatchEngine: replaceBody " + method.DeclaringType.FullName + "." + method.Name + " -> " + hookType.FullName + "." + hookMethod.Name);
+            log?.Invoke("PatchEngine: replaceBody" + (passThis ? "WithThis" : "") + " " + method.DeclaringType.FullName + "." + method.Name + " -> " + hookType.FullName + "." + hookMethod.Name);
+        }
+
+        /// <summary>
+        /// Die echten Parameter einer Methode. dnlib fuehrt bei Instanzmethoden den
+        /// this-Parameter als erstes Element der Parameterliste mit - der ist hier
+        /// nicht Teil der Signatur und darf nicht als Parameter behandelt werden.
+        /// </summary>
+        private static List<Parameter> GetRealParameters(MethodDef method)
+        {
+            var list = method.Parameters.ToList();
+            if (method.HasThis && list.Count > 0 && list[0].Type.FullName == method.DeclaringType.FullName)
+                list.RemoveAt(0);
+            return list;
         }
 
         /// <summary>

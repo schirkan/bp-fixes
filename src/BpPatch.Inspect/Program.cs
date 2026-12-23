@@ -28,7 +28,7 @@ namespace BpPatch.Inspect
                 Console.WriteLine("Groesse : " + new FileInfo(path).Length + " Bytes");
 
                 var hooks = module.GetMemberRefs()
-                    .Where(m => m.FullName.IndexOf("StudioFilterHooks", StringComparison.OrdinalIgnoreCase) >= 0)
+                    .Where(m => m.FullName.IndexOf("BpPatch.Runtime.Plugin", StringComparison.OrdinalIgnoreCase) >= 0)
                     .Select(m => m.FullName)
                     .Distinct()
                     .ToList();
@@ -73,7 +73,7 @@ namespace BpPatch.Inspect
                             else if (ins.Operand is IMethod called)
                             {
                                 operand = called.DeclaringType == null ? called.Name : called.DeclaringType.FullName + "::" + called.Name;
-                                if (operand.IndexOf("StudioFilterHooks", StringComparison.OrdinalIgnoreCase) >= 0) marker = "   <<< HOOK";
+                                if (operand.IndexOf("BpPatch.Runtime.Plugin", StringComparison.OrdinalIgnoreCase) >= 0) marker = "   <<< HOOK";
                             }
                             else
                             {
