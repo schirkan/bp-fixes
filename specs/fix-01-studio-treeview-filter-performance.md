@@ -62,7 +62,26 @@ Bei G Gruppen und mehreren Zugriffen pro Gruppe (Name, Count, IsEmpty, ImageKey)
 pro Neuaufbau. `FilteringGroup.Count`/`IsEmpty` enumerieren zusaetzlich alle Mitglieder und
 wenden pro Element `mTree.PassesFilter` an (verkettete Prädikate).
 
-### U5 - Berechtigungen: DB-Roundtrips und Abhaengigkeit von der Baumgroesse
+### U4b - Ist der Baum inkl. Berechtigungen gecacht? (Zwischenbefund, important)
+- **Ja, clientseitig.** `DatabaseGroupStore.GetTree` (`AutomateAppCore/Groups/DatabaseGroupStore.cs`)
+  laedt ueber `app.gSv.GetTree(tp, ca)` den Rohtree; `clsServer.GetTree`
+  (`AutomateAppCore/clsServer.cs:33359 ff.) erzeugt dabei je Gruppe und je Mitglied ein
+  vollstaendiges Objekt mit gesetzten `Permissions` (`item.Value.a.Permissions =
+  GetEffectiveMemberPermissions(...)`). Das Ergebnis liegt danach als `GroupTree` -> `Group` ->
+  `GroupMember` **vollstaendig im Speicher** - inklusive effektiver Rechte, Icons und lokalen
+  Namen.
+- **Die Filterung selbst ist daher DB-frei.** `GroupTreeControl.aps()` ruft **keinen** Server, kein
+  `GetTree`, keine Rechteberechnung auf - nur lokale Cache-Invalidierung, Klonen, Suchen, Prune,
+  ExpandAll.
+- **Die DB-Kosten entstehen beim Reload**, nicht beim Tippen: `ctlDevelopView.pa()` ->
+  `gtGroups.Clear()` -> `qa()/qb()` -> `GetTree(..., fullReload: true)` -> alle Rechte neu.
+  (`DatabaseGroupStore.GetRawTree` ignoriert `fullReload` praktisch, es wird immer neu geladen.)
+  D.h. die teure Rechteberechnung (U6) ist ein **Reload**-Problem, nicht ein Filterproblem.
+- **Konsequenz fuer die Massnahmen**: Der Filter kann vollstaendig auf dem bereits gecachten
+  Modell arbeiten. Die Filter-UI-Kette (Klon/ExpandAll/Suchlauf) ist reine Client-Arbeit und
+  laesst sich ohne Server-Roundtrip optimieren (Massnahmen A-E).
+
+### U5 - Berechtigungen: DB-Roundtrips und Abhaengigkeit von der Baumgroesse (beim Reload)
 Beim Baumaufbau setzt `clsServer.GetTree` (AutomateAppCore/clsServer.cs:33359 ff.) fuer jede
 Gruppe und jedes Mitglied die effektiven Rechte:
 - je Gruppe: `GetEffectiveGroupPermissionsForGroup` = **3 SQL-Abfragen** (`IsPool`,
@@ -90,11 +109,18 @@ Ergebnisse (z. B. Turkish-I).
 | D | **Match auf Daten statt auf `TreeNode.Text`** + `OrdinalIgnoreCase` | `GroupTreeControl.aps` / `FilterableTreeView` | klein | gering | mittel-hoch |
 | E | **`ClearGroupCache()` nicht pro Tastendruck**, sondern nur bei Server-Refresh | `GroupTreeControl.aps` | klein | gering | hoch (verhindert O(G^2) + Rechte-Neu berechnung) |
 | F | **Gruppe-Index**: `GetSourceGroup` per Dictionary statt `FindSubGroup`-DFS | `FilteringGroupTree` (AutomateAppCore) | mittel | mittel | hoch bei vielen Gruppen |
-| G | **Rechteabfragen buendeln**: `IsPool` + Ancestor + Actual in einem Query-Set statt 3 Einzelabfragen | `clsServer.GetEffectiveGroupPermissionsForGroup` | mittel-hoch | mittel | mittel (wirkt bei Tree-Load, nicht beim Tippen) |
+| G | **Rechteabfragen buendeln (Reload-Pfad)**: `IsPool` + Ancestor + Actual in einem Query-Set statt 3 Einzelabfragen | `clsServer.GetEffectiveGroupPermissionsForGroup` | mittel-hoch | mittel | mittel (wirkt bei Tree-Load, nicht beim Tippen) |
 | H | **Filter im Modell statt im View**: `IFilteringGroupTree`/`FilteringGroup` (mit `GetFilteredView`, `PassesFilter`) fuer die eigentliche Auswahl nutzen und nur Treffer materialisieren | `GroupTreeControl` + `FilteringGroupTree` | hoch | hoch | sehr hoch (loest U4/U5 strukturell) |
 |
 | **Empfehlung**: A + C + D + E als erste Stufe (alle klein, gemeinsam patchbar in `AutomateUI.dll`/`AutomateControls.dll`).
 | B und F als zweite Stufe. H als langfristige Loesung, falls die Baumgroesse weiter wächst. |
+
+## Baum-/Filter-Aufbau (bestaetigt)
+- `GroupTreeControl` haelt **mehrere** `IGroupTree`s (`mTrees`), fuegt aber deren Wurzeln in
+  **denselben** TreeView (`tvGroups.Nodes`) ein (`AddTree`, `GroupTreeControl.cs:1606`).
+- `ctlDevelopView.qa()` (Prozesse) und `qb()` (Objekte) fuellen beide denselben TreeView ->
+  **ein TreeView, ein Filterfeld** (`cnk`), Prozesse und Objekte werden gemeinsam gefiltert.
+- Daraus folgt fuer Fix 02: **eine** Property reicht (siehe `fix-02-...md`).
 
 ## Betroffene Assemblies fuer den Patch
 | Assembly | Was |
