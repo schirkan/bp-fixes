@@ -76,6 +76,15 @@ Originaldatei im BP-Ordner. Die Originalinstallation wird nie angefasst.
 3. `shadow\\` wird beim Start automatisch aufgebaut (Junctions/Hardlinks).
 4. Rollback: Originale Verknuepfung nutzen oder `patch.json` leeren - die Installation bleibt unveraendert.
 
+## Reproduktion
+```
+powershell -File scripts\\build.ps1      # Runtime, Demo, Launcher bauen
+powershell -File scripts\\run-demo.ps1    # Startet ueber den Launcher, Ergebnis in bp-patch.log
+```
+Der Demo-Prozess laeuft bewusst **ueber den Launcher** (Shadow-Anwendungsbasis). Ein Start
+ohne Launcher (reine `AssemblyResolve`-Route im Default-Domain) loest die CLR-Bindung nicht
+zuverlaessig auf die gepatchte Fassung auf - die Shadow-Basis ist der verlaessliche Weg.
+
 ## Risiken
 - Blue-Prism-Updates: IL-Patches beziehen sich auf Version 7.5.1.18099 - nach Update
   muessen Ziel-Assembly und Patch-Plan erneut geprueft werden.

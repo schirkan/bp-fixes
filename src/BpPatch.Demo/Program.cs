@@ -27,13 +27,6 @@ namespace BpPatch.Demo
             AppDomain.CurrentDomain.AssemblyResolve += resolver.Resolve;
 
             Console.WriteLine("Geladene Assemblies (vorher): " + string.Join(", ", System.Linq.Enumerable.Select(AppDomain.CurrentDomain.GetAssemblies(), a => a.GetName().Name + " " + a.GetName().Version)));
-            Console.WriteLine("APP_CONFIG_FILE: " + AppDomain.CurrentDomain.GetData("APP_CONFIG_FILE"));
-            try
-            {
-                var direct = Assembly.Load(new AssemblyName("BpPatched.Internationalisation, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"));
-                Console.WriteLine("direkt geladen: " + direct.FullName + " | " + direct.Location);
-            }
-            catch (Exception ex) { Console.WriteLine("direkt geladen FEHLER: " + ex.Message); }
             var fullName = AssemblyName.GetAssemblyName(System.IO.Path.Combine(bpDir, "Internationalisation.dll"));
             var asm = Assembly.Load(fullName);
             Console.WriteLine("Geladene Assemblies (nachher): " + string.Join(", ", System.Linq.Enumerable.Select(AppDomain.CurrentDomain.GetAssemblies(), a => a.GetName().Name + " " + a.GetName().Version)));
