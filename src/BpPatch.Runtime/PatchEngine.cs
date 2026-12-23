@@ -43,6 +43,8 @@ namespace BpPatch.Runtime
                         {
                             if (string.Equals(rule.Action, "replaceBody", StringComparison.OrdinalIgnoreCase))
                                 ReplaceBody(module, method, rule, log);
+                            else if (string.Equals(rule.Action, "injectHook", StringComparison.OrdinalIgnoreCase))
+                                InjectHook(module, method, rule, log);
                             else
                                 Trace(module, method, rule, log);
                         }
@@ -107,6 +109,108 @@ namespace BpPatch.Runtime
             body.Instructions.Add(Instruction.Create(OpCodes.Call, importedHook));
             body.Instructions.Add(Instruction.Create(OpCodes.Ret));
             log?.Invoke("PatchEngine: replaceBody " + method.DeclaringType.FullName + "." + method.Name + " -> " + hookType.FullName + "." + hookMethod.Name);
+        }
+
+        /// <summary>
+        /// Injiziert einen Aufruf einer statischen Hook-Methode in die Zielmethode.
+        /// Position: "start" (Methodenanfang) oder "end" (vor dem letzten ret ausserhalb
+        /// von Exception-Handlern). Argument: "none", "this" oder "param1".
+        /// </summary>
+        private static void InjectHook(ModuleDefMD module, MethodDef method, PatchRule rule, Action<string> log)
+        {
+            if (method.IsAbstract || method.ImplMap != null || method.Body == null) return;
+            if (method.HasGenericParameters) { log?.Invoke("PatchEngine: generische Methode uebersprungen " + method.Name); return; }
+
+            var hookAssembly = string.IsNullOrEmpty(rule.HookAssembly) ? "BpPatch.Runtime" : rule.HookAssembly;
+            var hookType = ResolveType(hookAssembly, rule.HookType);
+            if (hookType == null) { log?.Invoke("PatchEngine: Hook-Typ nicht gefunden " + rule.HookType); return; }
+            var hookMethod = hookType.GetMethod(rule.HookMethod, BindingFlags.Public | BindingFlags.Static);
+            if (hookMethod == null) { log?.Invoke("PatchEngine: Hook-Methode nicht gefunden " + rule.HookMethod); return; }
+            if (!hookMethod.IsStatic) { log?.Invoke("PatchEngine: Hook-Methode ist nicht statisch: " + rule.HookMethod); return; }
+
+            var argMode = string.IsNullOrEmpty(rule.HookArgument) ? "none" : rule.HookArgument.Trim().ToLowerInvariant();
+            var position = string.IsNullOrEmpty(rule.HookPosition) ? "start" : rule.HookPosition.Trim().ToLowerInvariant();
+            var hookParams = hookMethod.GetParameters();
+            var expectedParams = argMode == "none" ? 0 : 1;
+            if (hookParams.Length != expectedParams)
+            {
+                log?.Invoke("PatchEngine: Hook-Parameteranzahl passt nicht (" + hookParams.Length + " vs erwartet " + expectedParams + ")");
+                return;
+            }
+            if (expectedParams == 1 && hookParams[0].ParameterType != typeof(object))
+            {
+                log?.Invoke("PatchEngine: Hook-Parameter muss object sein: " + hookMethod.Name);
+                return;
+            }
+            if (argMode == "this" && method.IsStatic) { log?.Invoke("PatchEngine: this ist bei statischer Methode nicht moeglich: " + method.Name); return; }
+            if (argMode == "param1" && method.Parameters.Count < 1) { log?.Invoke("PatchEngine: param1 fehlt: " + method.Name); return; }
+            if (argMode == "param2" && method.Parameters.Count < 2) { log?.Invoke("PatchEngine: param2 fehlt: " + method.Name); return; }
+
+            var importedHook = module.Import(hookMethod);
+            var instructions = method.Body.Instructions;
+            var injected = new List<Instruction>();
+            if (argMode == "this") injected.Add(Instruction.Create(OpCodes.Ldarg_0));
+            else if (argMode == "param1") injected.Add(Instruction.Create(OpCodes.Ldarg_1));
+            else if (argMode == "param2") injected.Add(Instruction.Create(OpCodes.Ldarg_2));
+            injected.Add(Instruction.Create(OpCodes.Call, importedHook));
+
+            if (position == "end")
+            {
+                var retIndex = FindReturnIndex(method);
+                if (retIndex < 0)
+                {
+                    log?.Invoke("PatchEngine: kein geeignetes ret gefunden in " + method.DeclaringType.FullName + "." + method.Name);
+                    return;
+                }
+                for (int i = 0; i < injected.Count; i++) instructions.Insert(retIndex + i, injected[i]);
+            }
+            else
+            {
+                for (int i = injected.Count - 1; i >= 0; i--) instructions.Insert(0, injected[i]);
+            }
+            log?.Invoke("PatchEngine: injectHook " + method.DeclaringType.FullName + "." + method.Name
+                + " -> " + hookType.FullName + "." + hookMethod.Name + " (" + position + ", " + argMode + ")");
+        }
+
+        /// <summary>
+        /// Index des letzten ret, das nicht in einem Exception-Handler liegt.
+        /// Handler-Bereiche werden aus HandlerStart und dem ersten abschliessenden
+        /// Terminator (endfinally, throw, rethrow, leave, ret) bestimmt - auf HandlerEnd
+        /// zu vertrauen ist unzuverlaessig, weil manche Compiler das ret danach
+        /// noch zum Handler zaehlen.
+        /// </summary>
+        private static int FindReturnIndex(MethodDef method)
+        {
+            var instructions = method.Body.Instructions;
+            var handlerIndices = new HashSet<int>();
+            foreach (var eh in method.Body.ExceptionHandlers)
+            {
+                int start = IndexOfInstruction(instructions, eh.HandlerStart);
+                if (start < 0) continue;
+                int end = start;
+                while (end < instructions.Count && !IsHandlerTerminator(instructions[end])) end++;
+                for (int i = start; i <= end && i < instructions.Count; i++) handlerIndices.Add(i);
+            }
+            for (int i = instructions.Count - 1; i >= 0; i--)
+            {
+                if (instructions[i].OpCode == OpCodes.Ret && !handlerIndices.Contains(i)) return i;
+            }
+            return -1;
+        }
+
+        private static bool IsHandlerTerminator(Instruction instruction)
+        {
+            var op = instruction.OpCode;
+            return op == OpCodes.Ret || op == OpCodes.Endfinally || op == OpCodes.Throw
+                || op == OpCodes.Rethrow || op == OpCodes.Leave || op == OpCodes.Leave_S;
+        }
+
+        private static int IndexOfInstruction(IList<Instruction> instructions, Instruction target)
+        {
+            if (target == null) return -1;
+            for (int i = 0; i < instructions.Count; i++)
+                if (ReferenceEquals(instructions[i], target)) return i;
+            return -1;
         }
 
         private static Type ResolveType(string assemblyName, string typeName)

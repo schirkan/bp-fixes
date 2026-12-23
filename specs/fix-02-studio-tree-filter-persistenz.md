@@ -1,74 +1,68 @@
-# Fix 02 - Filter im Studio-Treeview intern merken (Analyse)
+# Fix 02 - Filter im Studio-Treeview merken (In-Memory, umgesetzt)
 
-Status: **nur Analyse**, noch kein Bau.
+Status: **gebaut und statisch verifiziert**. GUI-Nachweis im Studio steht aus (Martin).
 
-## Ausgangslage (belegt)
+## Ziel (Martin, 23.12.2026)
+Der Filterwert wird **ausschliesslich im Arbeitsspeicher** gehalten: kein Neustart-Survivor,
+keine UserConfig, keine DB, keine Registry. Der Wert soll beim Verlassen und Wiedereinsteigen
+in den Studio-Tab wieder da sein.
 
-- Der Filtertext existiert nur als Control-Zustand: `GroupTreeControl._txtFilter` (`FilterTextBox`,
-  `AutomateUI/GroupTreeControl.cs:334`), zusaetzlich das Flag `mIsFiltered` (`GroupTreeControl.cs:368`).
-- Es gibt **keine Persistenz**: `GroupTreeControl.aps(text)` (`GroupTreeControl.cs:2400`) wertet den
-  Text nur aus; `RefreshTreeFilter()` (`:2386`) ruft `aps(cnk.Text)` auf; `ApplyEmptyFilter()`
-  (`:2391`) leert ihn. Der Text wird nirgends gespeichert.
-- Beim Neuaufbau des Studio-Tabs wird der Control neu erzeugt (`ctlDevelopView` + `GroupTreeControl`),
-  damit ist der Filtertext verloren. Verwandte Stelle: `ctlDevelopView.pa()` macht
-  `gtGroups.ApplyEmptyFilter()` -> `gtGroups.Clear(...)` -> Neuaufbau -> `gtGroups.RefreshTreeFilter()`,
-  d. h. BP versucht bereits, einen aktiven Filter ueber einen Refresh hinweg zu erhalten - aber nur
-  solange dieselbe Control-Instanz lebt.
-- Es gibt zwar **zwei Datenquellen** (Prozesse und Objekte, `ctlDevelopView.qa()`/`qb()` mit
-  `GroupTreeType.Processes` bzw. `GroupTreeType.Objects`), aber **einen TreeView und ein
-  Filterfeld**: `GroupTreeControl.AddTree` (`:1606`) fuegt die Wurzeln beider Baeume in denselben
-  TreeView (`tvGroups.Nodes`), gefiltert wird ueber das eine `FilterTextBox` (`cnk`).
-  -> **Es genuegt genau eine Property** (Bestaetigung Martin, 23.12.2026).
+## Befund zum Filterfeld (belegt)
+- Es gibt **ein** Filterfeld und **einen** TreeView fuer beide Datenquellen:
+  `GroupTreeControl.AddTree` (`:1606`) fuegt die Wurzeln von Prozessen (`ctlDevelopView.qa()`) und
+  Objekten (`ctlDevelopView.qb()`) in denselben TreeView (`tvGroups.Nodes`); gefiltert wird ueber
+  das eine `FilterTextBox` (`cnk` / Feld `_txtFilter`).
+- Der Wert existiert bisher nur als Control-Zustand: `_txtFilter` (`:334`) plus Flag `mIsFiltered` (`:368`).
+  Keine Persistenz: `aps(text)` (`:2400`) wertet nur aus, `RefreshTreeFilter()` (`:2386`) liest
+  `cnk.Text`, `ApplyEmptyFilter()` (`:2391`) leert.
 
-## Zielbild
-Beim Verlassen und Wiedereinsteigen in den Studio-Tab (und optional nach einem Neustart der
-Blue Prism) ist die zuletzt verwendete Filtereinstellung wieder aktiv - inklusive der Auswahl
-des gefilterten Elements, damit man exakt dort weitermacht, wo man war.
+## Umsetzung
+### 1. Patch-Engine: neue Aktion `injectHook`
+`PatchEngine.InjectHook` injiziert einen Aufruf einer statischen Hook-Methode:
+- **Position** `start` (Methodenanfang) oder `end` (vor dem letzten `ret` ausserhalb von Exception-Handlern)
+- **Argument** `none`, `this` (`ldarg.0`), `param1` (`ldarg.1`), `param2` (`ldarg.2`)
+- Der Hook-Parameter muss `object` sein, damit keine BP-Typen in der Runtime-Assembly noetig sind.
+- `FindReturnIndex` bestimmt Handler-Bereiche ueber `HandlerStart` plus den ersten abschliessenden
+  Terminator (`endfinally`/`throw`/`rethrow`/`leave`/`ret`) - auf `HandlerEnd` zu vertrauen war
+  unzuverlaessig.
 
-## Persistenzoptionen (bewertet)
+### 2. Hook-Klasse `StudioFilterHooks` (`src/BpPatch.Runtime/StudioFilterHooks.cs`)
+- `CaptureFilterText(object)`: merkt den Text (statisches Feld, prozessweit). Wert kommt entweder
+  als string oder als Objekt mit Property `FilterText` (FilterEventArgs). Leere Texte werden
+  ignoriert, damit ein programmatisches Leeren (Refresh) den Wert nicht loescht.
+- `ClearFilterText()`: setzt den Wert zurueck (Filterfeld geleert).
+- `RestoreFilterText(object developView)`: findet per Reflexion das `GroupTreeControl`-Feld der
+  Develop-View, darin das `FilterTextBox`-Feld, setzt den Text, unterdrueckt das erneute
+  Filter-Ereignis (privates Feld `r` der `FilterTextBox`) und wendet den Filter ueber die
+  oeffentliche `RefreshTreeFilter()` an. Fehlertolerant: fehlende Felder -> Log statt Exception.
 
-| Variante | Ablage | Gueltig ueber | Aufwand | Bemerkung |
+### 3. Patch-Plan (`patches/fix-02-studio-filter-memory/patch.json`)
+| Ziel | Methode | Position | Argument | Wirkung |
 |---|---|---|---|---|
-| **A: `UserConfig` (BP-Standard, empfohlen)** | `BluePrism.AutomateAppCore.UserConfig` (XML, pro Benutzer unter `%APPDATA%\\<Blue Prism>\\<Automate>`, Registry-Override `HKCU\\SOFTWARE\\Blue Prism Limited\\Automate\\ConfigLocation`) | App-Neustart | klein | BP pflegt das Muster bereits: Properties mit Auto-Save (`TrySave`) z. B. `SelectedConnectionName`, `SelectedLocale`. Kein Schema-/DB-Eingriff. |
-| B: Registry `HKCU` | eigener Key unter `Blue Prism Limited` | Neustart | klein | einfach, aber ausserhalb des BP-Konfigurationsmodells; problematisch bei Service-/Roaming-Profilen |
-| C: eigene Datei im Benutzerprofil | `%APPDATA%\\<Blue Prism>\\studio-tree-filter.json` | Neustart | klein | flexibel, aber ausserhalb der BP-Konvention |
-| D: nur sessionintern (statisches Feld) | Prozessspeicher | Tab-Wechsel | sehr klein | loest nur den Tab-Wechsel, nicht den Neustart |
-| E: DB-Tabelle | neue Tabelle in der BP-DB | dauerhaft | hoch | **nicht empfohlen**: Schema-Aenderung an der BP-DB, Update-/Support-Risiko |
+| `AutomateUI.GroupTreeControl.aql` | FilterTextChanged-Handler | start | param2 (FilterEventArgs) | Filtertext merken |
+| `AutomateUI.GroupTreeControl.aqm` | FilterCleared-Handler | start | none | gemerkten Wert loeschen |
+| `AutomateUI.ctlDevelopView.OnLoad` | Ende des View-Aufbaus | end | this | Filter wiederherstellen |
 
-## Empfohlene Umsetzung (Variante A)
+Warum `OnLoad`: beim Tab-Wechsel erzeugt `frmApplication.ShowPage` (`:3092` ff.) eine **neue**
+`ctlDevelopView`-Instanz; deren `OnLoad` (`:588`) baut den Baum auf (`qa`/`qb`). Der Hook
+laeuft danach und setzt den Text im neu erzeugten Filterfeld.
 
-1. In `BluePrism.AutomateAppCore.UserConfig` **eine** Property ergaenzen (mit Auto-Save):
-   - `StudioTreeFilter` (string) - gilt fuer Prozess- **und** Objektwurzel gemeinsam
-   - optional `StudioTreeSelectedMemberId` (Guid) fuer die Auswahl
+## Nachweis
+- **Statisch** (`src/BpPatch.Inspect`, `BpPatch.Inspect.exe`): die gepatchte `AutomateUI.dll`
+  enthaelt 3 Hook-Referenzen auf `BpPatch.Runtime.Plugin.StudioFilterHooks` und einen
+  `AssemblyRef` auf `BpPatch.Runtime, Version=1.0.0.0`.
+- **Laufzeit-Rauchtest** (`BpPatch.Test.exe --smoke`): die gepatchte Assembly laedt, der Typ
+  `AutomateUI.GroupTreeControl` laedt, `GetMethodBody()` liefert die Hook-Aufrufe,
+  `RuntimeHelpers.PrepareMethod` kompiliert `aql`/`aqm` fehlerfrei (IL gueltig), der
+  `AssemblyRef` auf `BpPatch.Runtime` loest sich auf, und der Hook-Zustand ist ueber die
+  Assembly-Grenze lesbar und zuruecksetzbar.
+- **Logik-/Restore-Test** (`BpPatch.Test.exe`): Merken/Leeren/Ignorieren leerer Texte sowie die
+  Restore-Logik an nachgebauten Typen (gleiche Feld-/Methodenstruktur wie `GroupTreeControl`).
+- **Noch offen:** funktionaler GUI-Test im Studio (Filter bleibt beim Verlassen/Wiedereinsteigen
+  erhalten) - kann nur Martin im laufenden Studio pruefen.
 
-2. In `AutomateUI.GroupTreeControl`:
-   - beim Aufbau des Baums (`UpdateView`/`RefreshTreeFilter`) den gespeicherten Text laden,
-     `cnk.Text` setzen und `aps(text)` ausfuehren,
-   - bei jeder Nutzereingabe (`aps`) den Text zurueckschreiben,
-   - Auswahl: bei Node-Auswahl die Member-ID sichern und beim Neuaufbau wiederherstellen
-     (Vorbild: `ctlApplicationExplorer.mLastSelectedElement` + `LoadApplicationDefinition` in
-     `AutomateUI/ctlApplicationExplorer.cs` - dort wird die zuletzt gewaehlte Element-ID bereits
-     statisch gehalten und nach dem Neuaufbau wiederhergestellt; Muster direkt wiederverwendbar)
-3. Zugriffsweg: `Options.Instance.UserConfig` (in `BluePrism.AutomateAppCore.Options` als
-   `mUserConfig` vom Typ `UserConfig` gehalten, `Init(IConfigLocator)`).
-
-## Fallstricke
-- **Ein Filter, zwei Wurzeln**: die Property gilt fuer beide (Prozesse + Objekte) - das entspricht
-  dem Verhalten des einen Filterfeldes.
-- **Kontext (optional)**: Der Filter koennte pro Verbindung (Server/Datenbank) getrennt werden,
-  sonst erscheint auf einem anderen System ein Filter, der dort nichts findet. Fuer den ersten
-  Schritt reicht eine Property global pro Benutzer.
-- **Leerer Filter** ist der Normalfall und muss den gespeicherten Wert wieder loeschen.
-- **Zuruecksetzen**: der Filter-Clear-Button des `FilterTextBox` muss den gespeicherten Wert
-  ebenfalls leeren (`ClearTreeFilter()` -> `cnk.Clear()` -> Persistenz aktualisieren).
-- **Berechtigungen**: ein gespeicherter Filter zeigt nur Eintraege, die der angemeldete Benutzer
-  sehen darf - die Sichtbarkeit wird weiterhin ueber `HasViewPermission` gefiltert, der
-  gespeicherte Text aendert daran nichts.
-- **Update-Tauglichkeit**: der Patch muss pruefen, ob die Zielmethode in der installierten Version
-  noch identisch ist (Signatur/Hash), sonst greift er nicht.
-
-## Betroffene Assemblies
-| Assembly | Datei/Typ |
-|---|---|
-| `AutomateAppCore.dll` | `BluePrism.AutomateAppCore.UserConfig` (neue Properties), `Options` |
-| `AutomateUI.dll` | `AutomateUI.GroupTreeControl` (Speichern/Laden, `aps`, `RefreshTreeFilter`), `ctlApplicationExplorer` (Muster fuer Auswahl) |
+## Betrieb
+- Start: `BpLauncher.exe --bp-dir "<BP-Installation>" --patch-dir "<Patchordner>" --plan "<plan.json>"`
+- Der Original-Installationsordner bleibt unveraendert; die gepatchte `AutomateUI.dll` liegt im
+  externen Shadow-Verzeichnis (`artifacts\\patchdir\\shadow`).
+- Rueckbau: einfach ohne den Launcher starten (Originalinstallation) bzw. `patch.json` entfernen.

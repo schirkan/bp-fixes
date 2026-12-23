@@ -34,6 +34,16 @@ namespace BpPatch.Runtime
             try { name = new AssemblyName(args.Name).Name; } catch { return null; }
             if (string.IsNullOrEmpty(name)) return null;
 
+            // Bereits geladene Assemblies zuerst: so teilen sich Hook-Aufruf und Hook-Logik
+            // garantiert dieselbe Assembly-Instanz (der In-Memory-Zustand waere sonst geteilt).
+            var alreadyLoaded = AppDomain.CurrentDomain.GetAssemblies()
+                .FirstOrDefault(a => a.GetName().Name == name);
+            if (alreadyLoaded != null)
+            {
+                Log("Resolver: " + name + " bereits geladen (" + alreadyLoaded.Location + ")");
+                return alreadyLoaded;
+            }
+
             var matching = _rules.Where(r => r.TargetAssembly == name).ToList();
             if (matching.Count > 0)
             {

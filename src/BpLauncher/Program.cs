@@ -43,6 +43,7 @@ namespace BpLauncher
             string bpDir = null, patchDir = null, plan = null, entry = "Automate.exe";
             var rest = new List<string>();
             var passthrough = false;
+            bool prepareOnly = false;
             for (int i = 0; i < args.Length; i++)
             {
                 if (passthrough) { rest.Add(args[i]); continue; }
@@ -53,6 +54,7 @@ namespace BpLauncher
                     case "--patch-dir": patchDir = args[++i]; break;
                     case "--plan": plan = args[++i]; break;
                     case "--entry": entry = args[++i]; break;
+                    case "--prepare-only": prepareOnly = true; break;
                     default: rest.Add(args[i]); break;
                 }
             }
@@ -86,7 +88,7 @@ namespace BpLauncher
             ShadowBuilder.Prepare(bpDir, shadowDir, patchedMap, m => Console.WriteLine("[BP-PATCH] " + m));
             Console.WriteLine("Shadow-Anwendungsbasis: " + shadowDir);
             Log("Launcher: Shadow fertig");
-            foreach (var helper in new[] { "BpPatch.Runtime.dll", "dnlib.dll" })
+            foreach (var helper in new[] { "dnlib.dll" })
             {
                 var src = Path.Combine(patchDir, helper);
                 if (File.Exists(src))
@@ -94,6 +96,13 @@ namespace BpLauncher
                     try { File.Copy(src, Path.Combine(shadowDir, helper), true); Log("Launcher: Hilfsdatei in Shadow: " + helper); }
                     catch (Exception ex) { Log("Launcher: Hilfsdatei nicht kopierbar: " + helper + " (" + ex.Message + ")"); }
                 }
+            }
+
+            if (prepareOnly)
+            {
+                Console.WriteLine("Prepare-only: gepatchte Assemblies liegen unter " + Path.Combine(patchDir, "patched"));
+                Log("Launcher: prepare-only, kein Start der Blue-Prism-Anwendung");
+                return 0;
             }
 
             var domainConfig = Path.Combine(shadowDir, entry + ".config");

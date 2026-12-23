@@ -21,3 +21,18 @@ AppDomain-Resolver allein (Probing gewinnt). Gewaehlt: Shadow-Basis mit Junction
 ## 2026-12-23 - Demo-Patch als Nachweis
 Ziel: `Internationalisation.Locales.IsUnicode(string)` -> Hook im externen Plugin.
 Ungepatcht `True`, gepatcht `False`; geladene Datei aus `shadow\\`, nicht aus Program Files.
+## 2026-12-23 - Fix 02: Filterwert nur im Arbeitsspeicher
+Martin: 'Der filter wert muss nur in memory gespeichert werden' -> Variante D (statisches Feld in der
+externen Runtime-Assembly), keine UserConfig, keine DB, keine Registry. Der Wert ueberlebt damit
+den Tab-Wechsel (die Studio-View wird neu erzeugt), aber keinen BP-Neustart.
+
+## 2026-12-23 - Fix 02: Restore-Hook an ctlDevelopView.OnLoad
+Beim Wechsel in den Studio-Tab erzeugt `frmApplication.ShowPage` eine neue `ctlDevelopView`-Instanz.
+Der Restore-Hook sitzt deshalb am Ende von `OnLoad` (dort werden die Baeume per `qa`/`qb` aufgebaut)
+und setzt den Text im neu erzeugten `FilterTextBox`; das erneute Filter-Ereignis wird unterdrueckt,
+damit der Filter nicht doppelt angewandt wird.
+
+## 2026-12-23 - Patch-Engine: Aktion 'injectHook'
+Statt Methodenruempfe zu ersetzen (replaceBody) wird der bestehende Code erhalten und ein Aufruf
+einer statischen Hook-Methode eingefuegt (Position start/end, Argument none/this/param1/param2).
+Damit bleiben die BP-Originalmethoden semantisch unveraendert - der Eingriff ist minimal.
