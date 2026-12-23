@@ -22,6 +22,18 @@ namespace BpPatch.Test
 
         private static int Main(string[] args)
         {
+            if (args.Length >= 1 && args[0] == "--apartment")
+            {
+                return RunApartmentCheck();
+            }
+            if (args.Length >= 1 && args[0] == "--clipboard")
+            {
+                return RunClipboardCheck();
+            }
+            if (args.Length >= 2 && args[0] == "--clipboard-child")
+            {
+                return RunClipboardChild(args[1]);
+            }
             if (args.Length >= 1 && args[0] == "--smoke")
             {
                 if (args.Length < 3)
@@ -64,6 +76,151 @@ namespace BpPatch.Test
 
             Console.WriteLine();
             Console.WriteLine(_failures == 0 ? "ERGEBNIS: ALLE TESTS BESTANDEN" : "ERGEBNIS: " + _failures + " FEHLER");
+        }
+
+
+        /// <summary>
+        /// Reproduziert den Login-Fehler: Blue Prism braucht STA fuer die Zwischenablage.
+        /// Der Test startet dieselbe Executable in einer AppDomain - einmal aus einem
+        /// STA-Thread (wie der reparierte Launcher) und einmal aus einem MTA-Thread
+        /// (wie der alte Launcher) - und vergleicht das Verhalten der Zwischenablage.
+        /// </summary>
+        private static int RunClipboardCheck()
+        {
+            Console.WriteLine("Zwischenablage-Check (AppDomain + ExecuteAssembly)");
+            Console.WriteLine("Elternthread im Test: " + System.Threading.Thread.CurrentThread.GetApartmentState());
+            Console.WriteLine();
+
+            string resultFile = Path.Combine(Path.GetTempPath(), "bp-clipboard-" + Guid.NewGuid().ToString("N") + ".txt");
+
+            // Inhalt in die Zwischenablage legen - sonst bleibt der OLE-Pfad ungetestet
+            var filler = new System.Threading.Thread(() =>
+            {
+                try { System.Windows.Forms.Clipboard.SetText("bp-clipboard-test"); } catch { }
+            });
+            filler.SetApartmentState(System.Threading.ApartmentState.STA);
+            filler.Start();
+            filler.Join();
+
+            Console.WriteLine("Variante A: AppDomain aus STA-Thread (so startet der reparierte Launcher)");
+            RunInDomain(true, resultFile);
+            Console.WriteLine("  Ergebnis: " + (File.Exists(resultFile) ? File.ReadAllText(resultFile).Replace(Environment.NewLine, " | ") : "keine Antwort"));
+            if (File.Exists(resultFile)) File.Delete(resultFile);
+
+            Console.WriteLine();
+            Console.WriteLine("Variante B: AppDomain aus MTA-Thread (so startete der alte Launcher)");
+            RunInDomain(false, resultFile);
+            Console.WriteLine("  Ergebnis: " + (File.Exists(resultFile) ? File.ReadAllText(resultFile).Replace(Environment.NewLine, " | ") : "keine Antwort"));
+            if (File.Exists(resultFile)) File.Delete(resultFile);
+
+            return 0;
+        }
+
+        private static void RunInDomain(bool sta, string resultFile)
+        {
+            Exception failure = null;
+            System.Threading.Thread worker = null;
+            if (sta)
+            {
+                worker = new System.Threading.Thread(() =>
+                {
+                    try { RunDomainChild(resultFile); }
+                    catch (Exception ex) { failure = ex; }
+                });
+                worker.SetApartmentState(System.Threading.ApartmentState.STA);
+                worker.Start();
+                worker.Join();
+            }
+            else
+            {
+                RunDomainChild(resultFile);
+            }
+            if (failure != null) Console.WriteLine("  Ausnahme: " + failure.Message);
+        }
+
+        private static void RunDomainChild(string resultFile)
+        {
+            var domain = AppDomain.CreateDomain("clip", null, new AppDomainSetup { ApplicationBase = AppDomain.CurrentDomain.BaseDirectory });
+            domain.ExecuteAssembly(typeof(Program).Assembly.Location, new[] { "--clipboard-child", resultFile });
+        }
+
+        /// <summary>Lauft in der AppDomain: Apartment pruefen und Zwischenablage testen.</summary>
+        private static int RunClipboardChild(string resultFile)
+        {
+            string apartment = System.Threading.Thread.CurrentThread.GetApartmentState().ToString();
+            string clipboard;
+            try
+            {
+                // Genau der Aufruf, der in Blue Prism abstuerzt (SecurePasswordTextBox.ProcessPasteClipboard)
+                var data = System.Windows.Forms.Clipboard.GetDataObject();
+                clipboard = "GetDataObject: ok" + (data == null ? " (leer)" : " (Daten vorhanden)")
+                    + " | GetText: " + (System.Windows.Forms.Clipboard.GetText() != null ? "ok" : "leer");
+            }
+            catch (Exception ex)
+            {
+                clipboard = "GetDataObject FEHLER: " + ex.GetType().Name + ": " + ex.Message.Split('\n')[0];
+            }
+            try { File.WriteAllText(resultFile, "Apartment=" + apartment + Environment.NewLine + clipboard); } catch { }
+            return 0;
+        }
+
+        /// <summary>
+        /// Prueft, welche Apartment-Semantik eine neu erzeugte AppDomain hat.
+        /// Blue Prism braucht STA (OLE/Zwischenablage) - der Launcher laeuft aber in
+        /// MTA, wenn er per ExecuteAssembly in einer AppDomain startet.
+        /// </summary>
+        private static int RunApartmentCheck()
+        {
+            Console.WriteLine("Apartment-Check");
+            Console.WriteLine("Launcher-Hauptthread : " + System.Threading.Thread.CurrentThread.GetApartmentState());
+            Console.WriteLine();
+
+            ReportDomain("AppDomain aus MTA-Thread");
+            var sta = new System.Threading.Thread(() => ReportDomain("AppDomain aus STA-Thread"));
+            sta.SetApartmentState(System.Threading.ApartmentState.STA);
+            sta.Start();
+            sta.Join();
+
+            Console.WriteLine();
+            Console.WriteLine("Hinweis: Explizit als STA gesetzter Thread in der AppDomain:");
+            Console.WriteLine("  " + ProbeStaThreadInDomain());
+            return 0;
+        }
+
+        private static void ReportDomain(string label)
+        {
+            var domain = AppDomain.CreateDomain("probe", null, new AppDomainSetup { ApplicationBase = AppDomain.CurrentDomain.BaseDirectory });
+            var probe = (ApartmentProbe)domain.CreateInstanceFromAndUnwrap(typeof(ApartmentProbe).Assembly.Location, typeof(ApartmentProbe).FullName);
+            Console.WriteLine(label + ":");
+            Console.WriteLine("  Thread der AppDomain      : " + probe.GetApartment());
+            Console.WriteLine("  eigener STA-Thread darin : " + probe.GetStaThreadApartment());
+        }
+
+        private static string ProbeStaThreadInDomain()
+        {
+            var domain = AppDomain.CreateDomain("probe2", null, new AppDomainSetup { ApplicationBase = AppDomain.CurrentDomain.BaseDirectory });
+            var probe = (ApartmentProbe)domain.CreateInstanceFromAndUnwrap(typeof(ApartmentProbe).Assembly.Location, typeof(ApartmentProbe).FullName);
+            return probe.GetStaThreadApartment();
+        }
+
+        /// <summary>Probe-Objekt fuer den Apartment-Check (MarshalByRef fuer den AppDomain-Uebertritt).</summary>
+        public class ApartmentProbe : MarshalByRefObject
+        {
+            public string GetApartment()
+            {
+                return System.Threading.Thread.CurrentThread.GetApartmentState().ToString();
+            }
+
+            public string GetStaThreadApartment()
+            {
+                string result = null;
+                var thread = new System.Threading.Thread(() => result = System.Threading.Thread.CurrentThread.GetApartmentState().ToString());
+                thread.SetApartmentState(System.Threading.ApartmentState.STA);
+                thread.IsBackground = true;
+                thread.Start();
+                thread.Join();
+                return result ?? "unbekannt";
+            }
         }
 
         private static int Smoke(string patchedAssembly, string shadowDir)

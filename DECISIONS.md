@@ -55,3 +55,16 @@ ein Klon-Verzicht (Massnahme B) bleibt Stufe 2.
 Folge: die Engine brauchte `replaceBodyWithThis` (Hook bekommt `this`), und die
 Parameterbehandlung musste korrigiert werden - dnlib fuehrt den `this`-Parameter bei
 Instanzmethoden in der Parameterliste mit.
+
+## 2026-12-23 - Launcher: STA-Modus ist zwingend fuer Blue Prism
+Befund aus dem ersten GUI-Test: der Login funktionierte nicht, das Einfuegen des Passworts
+warf `ThreadStateException` ("STA-Modus erforderlich") aus `Clipboard.GetDataObject()`.
+Ursache: der Launcher startet Blue Prism per `AppDomain.ExecuteAssembly`. Die AppDomain
+**erbt den Apartment-Modus des erzeugenden Threads** - der Launcher lief ohne
+`[STAThread]` also in MTA, und damit lief auch die BP-Oberflaeche in MTA.
+Nachweis (`BpPatch.Test --apartment`): AppDomain aus MTA-Thread -> Thread der AppDomain = MTA;
+aus STA-Thread -> STA. Im MTA-Fall liefert die Zwischenablage zudem keine Daten.
+Fix: `[STAThread]` auf dem Einstiegspunkt des Launchers. Der Bootstrapper protokolliert den
+Apartment-Modus beim Start, damit der Zustand im Log nachweisbar ist.
+Merksatz: jede AppDomain, die eine WinForms-/OLE-Anwendung startet, muss aus einem
+STA-Thread erzeugt werden - sonst funktionieren Zwischenablage und Drag-and-drop nicht.

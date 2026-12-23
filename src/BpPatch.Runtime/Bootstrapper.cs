@@ -17,6 +17,8 @@ namespace BpPatch.Runtime
             var resolver = new PatchResolver(bpDir, patchDir, rules, logPath, shadowDir);
             AppDomain.CurrentDomain.AssemblyResolve += resolver.Resolve;
             resolver.Log("Bootstrapper: " + rules.Count + " Regel(n), AppDomain-Base=" + AppDomain.CurrentDomain.BaseDirectory);
+            resolver.Log("Bootstrapper: Apartment des startenden Threads = " + System.Threading.Thread.CurrentThread.GetApartmentState()
+                + " (STA erforderlich fuer Zwischenablage/OLE)");
             try { Environment.CurrentDirectory = AppDomain.CurrentDomain.BaseDirectory; } catch { }
             var entryPath = Path.Combine(bpDir, entryAssembly);
             if (!File.Exists(entryPath)) entryPath = Path.Combine(patchDir, entryAssembly);

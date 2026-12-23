@@ -22,6 +22,13 @@ namespace BpLauncher
             try { File.AppendAllText(Path.Combine(patchDirHint, "bp-patch.log"), DateTime.Now.ToString("HH:mm:ss.fff") + " | " + message + Environment.NewLine); } catch { }
         }
 
+        /// <summary>
+        /// Wichtig: der Einstiegspunkt muss im STA-Modus laufen. Die erzeugte AppDomain
+        /// erbt den Apartment-Modus des erzeugenden Threads - laeuft der Launcher in MTA,
+        /// laeuft auch Blue Prism in MTA und die Zwischenablage (OLE) schlaegt fehl
+        /// (ThreadStateException beim Einfuegen des Passworts).
+        /// </summary>
+        [STAThread]
         private static int Main(string[] args)
         {
             try { File.AppendAllText(Path.Combine(Path.GetTempPath(), "bplauncher-trace.log"), DateTime.Now.ToString("HH:mm:ss.fff") + " | Main betreten" + Environment.NewLine); } catch { }
@@ -116,6 +123,7 @@ namespace BpLauncher
             };
 
             Log("Launcher: AppDomain wird erstellt (Base=" + shadowDir + ")");
+            Console.WriteLine("Apartment des Launcher-Threads: " + System.Threading.Thread.CurrentThread.GetApartmentState());
             var domain = AppDomain.CreateDomain("BpPatched", null, setup);
             Log("Launcher: AppDomain erstellt");
             var bootstrapper = (Bootstrapper)domain.CreateInstanceFromAndUnwrap(runtimeAssembly, typeof(Bootstrapper).FullName);

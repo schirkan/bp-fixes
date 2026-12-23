@@ -17,6 +17,8 @@
       `--prepare-only` im Launcher fuer Patch ohne App-Start
 
 ## Offen
+- [ ] **Erneuter GUI-Test** nach der STA-Reparatur des Launchers (Zwischenablage/Paste im Login,
+      Studio-Oberflaeche nach dem Login, Studio-Filterverhalten)
 - [ ] **GUI-Test Fix 02**: Martin prueft im Studio, ob der Filter beim Verlassen und Wiedereinsteigen
       in den Studio-Tab erhalten bleibt (nur In-Memory, kein Neustart-Survivor)
 - [x] **Fix 01 Stufe 1 gebaut**: `GroupTreeControl.aps` ersetzt (neue Engine-Aktion `replaceBodyWithThis`),
