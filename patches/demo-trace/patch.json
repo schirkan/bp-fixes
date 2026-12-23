@@ -1,0 +1,13 @@
+{
+  "rules": [
+    {
+      "targetAssembly": "Internationalisation",
+      "typeName": "Internationalisation.Locales",
+      "methodName": "IsUnicode",
+      "action": "replaceBody",
+      "hookAssembly": "BpPatch.Runtime",
+      "hookType": "BpPatch.Runtime.Plugin.DemoHooks",
+      "hookMethod": "IsUnicodeHook"
+    }
+  ]
+}

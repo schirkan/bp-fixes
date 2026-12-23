@@ -2,47 +2,59 @@
 
 ## Ziel
 Patches fuer Blue Prism Enterprise (BPE 7.5.1) bereitstellen bzw. Funktionalitaet erweitern.
-Arbeitsweise: Erweiterungs-/Patchpunkte in der lokalen Installation analysieren, Aenderungen
-als versionierbaren Patch (Quellcode + Build-/Apply-Skript) vorhalten, Installation damit
-erneuerbar machen.
+Randbedingung von Martin (23.12.2026): Im Zielsystem darf **keine DLL im Anwendungsverzeichnis**
+abgelegt werden. Vorgehen: dekompilieren, IL patchen, externes Plugin zur Laufzeit - ueber einen
+eigenen Launcher bzw. eine Shadow-Anwendungsbasis.
 
-## Umgebung (verifiziert am 22.12.2026)
-- Blue Prism Enterprise 7.5.1.18099 (Automate-Client)
-- Installationspfad: C:\Program Files\Blue Prism Limited\Blue Prism Automate
-- Server-/Central-Dienst: Windows-Service 'Blue Prism Server' -> BPServerService.exe (Status beim Check: gestoppt)
-- Daten-/Konfiguration: C:\ProgramData\Blue Prism Limited\Blue Prism (Logs, NLog-Config, Messaging-Manifest)
-- Admin-Zugang: Passwort liegt in Desktop-Datei 'Blue Prism Admin Password.txt' (Wert in context/credentials.md, nicht im Git)
-- SQL Server (Microsoft SQL Server) ist auf dem System vorhanden
-- Logs: C:\ProgramData\Blue Prism Limited\Blue Prism\Logs\*.jsonl
+## Umgebung (verifiziert)
+
+- Blue Prism Enterprise **7.5.1.18099**, .NET Framework **4.8** (kein .NET Core)
+- Installationspfad: `C:\Program Files\Blue Prism Limited\Blue Prism Automate`
+- Server-Dienst: `Blue Prism Server` -> `BPServerService.exe` (Beobachtung: gestoppt)
+- Konfiguration/Logs: `C:\ProgramData\Blue Prism Limited\Blue Prism\Logs`
+- SQL Server vorhanden (Microsoft SQL Server)
+- Admin-Zugang: Passwort in `context/credentials.md` (git-ignored)
+- Toolchain: .NET SDK 8/9/10/11, ILSpy 11.3 (`dotnet tool install -g ilspycmd`), dnlib 3.6
 
 ## Aktueller Status
 - Projektordner + lokales Git-Repo (ohne GitHub-Remote) eingerichtet
-- Installations-Inventar erstellt (Version, Extension Points)
-- Offen: konkreten ersten Patch-Auftrag definieren
+- Umgebungs-Inventar und Patch-Strategie dokumentiert (`specs/`)
+- **Mechanismus implementiert und verifiziert**: Decompile -> IL-Patch (dnlib) -> Shadow-Anwendungsbasis -> eigener Launcher
+- Nachweis: gepatchte BP-Assembly wird aus einem externen Ordner geladen, Hook laeuft, Originalinstallation unveraendert
+- Echter BP-Start unter dem Launcher bestaetigt (BP-Log: `Process: BpLauncher`, V7.5.1.18099)
+- Offen: konkretes Feature/Patch-Ziel, Zielsysteme, Deployment-Skript
 
 ## Git
 - **Repo-Typ:** lokal ohne GitHub
-- **Pfad:** C:\Users\Admin\.openclaw\workspace\projects\bp-fixes
+- **Pfad:** `C:\Users\Admin\.openclaw\workspace\projects\bp-fixes`
 - **Remote(s):** keiner (local-only)
 - **Eingerichtet am:** 22.12.2026
-- **.gitignore-Status:** vorhanden
-- **Standard-Branch:** main
+- **.gitignore-Status:** vorhanden (ignoriert `artifacts/`, `src/decompiled/`, Secrets, Logs)
+- **Standard-Branch:** `main`
 - **Notizen:** Veroeffentlichung nur auf explizite Freigabe
 
-## Konventionen
-- Patch = Quellcode in src/ + Build-/Apply-Skript + Beschreibung in patches/
-- Original-Binaries werden nie ohne Backup und Restore-Moeglichkeit ueberschrieben
-- Passwoerter/Kredits ausschliesslich in context/ (git-ignored)
-- Beleg je Patch: Was, wo, wie angewendet, wie verifiziert, wie zurueckgerollt
+## Projektdateien
+- `AGENTS.md` - Uebersicht, Status, Git-Sektion
+- `README.md` - Schnellstart und Aufbau
+- `DECISIONS.md` - Entscheidungen mit Begruendung
+- `TODO.md` - offene und erledigte Punkte
+- `specs/environment-inventory.md` - Ist-Zustand der BP-Installation
+- `specs/patch-strategie.md` - Schichten der Erweiterung (JS/Skills, Plugins/Logging, IL)
+- `specs/runtime-extension-mechanism.md` - **Kernspec**: Mechanismus, verworfene Alternativen, Nachweis, Deployment
+- `src/BpPatch.Runtime` - Patch-Engine, Resolver, Shadow-Bauer, Bootstrapper
+- `src/BpLauncher` - Launcher (startet BP in AppDomain mit Shadow-Basis)
+- `src/BpPatch.Demo` - Nachweis-Harness
+- `patches/demo-trace` - Demo-Plan (`patch.json`) + Beschreibung
+- `scripts/build.ps1`, `scripts/decompile.ps1`, `scripts/run-demo.ps1`, `scripts/deploy-target.ps1`
 
-## Extension Points (Kandidaten)
-- Plugins/ (z. B. LogPlugins.dll) - Log-Ausgabe erweitern
-- skills/ (BP-7-Skills, JavaScript) - eigene Aktionen/Funktionen
-- BackwardsCompatibilityPlugins/ - Kompatibilitaetsschicht
-- all-blueprism.js, AutomateC (JavaScriptInvoker), DotNetGateway - Skript-/Gateway-Anbindung
-- .NET-Assemblies (BluePrism.*.dll) - IL-Erweiterung (decompiliert unter src/decompiled/)
+## Konventionen
+- Patch = Plan (`patch.json`) + Quellcode/IL-Transformation + Apply-/Restore-Pfad
+- Original-Binaries werden nie ohne Backup und Restore-Moeglichkeit ueberschrieben
+- Passwoerter/Kredits ausschliesslich in `context/` (git-ignored)
+- Beleg je Patch: Was, wo, wie angewendet, wie verifiziert, wie zurueckgerollt
+- Andere BP-Projekte im Workspace nur **lesend** als Referenz
 
 ## Offene Punkte
-1. Welche konkrete Funktionalitaet soll zuerst erweitert werden?
-2. Sollen bestehende BP-nahe Projekte im Workspace (bp-analyzer, bp-generator, bp-git, bp-log-viewer-cli) mitgenutzt werden, oder bleibt bp-fixes strikt eigenstaendig?
-3. Zielsystem der Patches: nur dieser Host (Automate lokal) oder auch Server/Central und weitere Clients?
+1. Welche konkrete Funktionalitaet soll als erstes gepatcht werden (Ziel-Assembly, Methode, gewuenschtes Verhalten)?
+2. Zielsystem(e): Blue-Prism-Version, Installationspfad, Benutzerrechte, Startweg (Verknuepfung/Task)?
+3. Soll Variante D (Out-of-Process-Extension via JavaScriptInvoker/DotNetGateway/Named Pipes) parallel evaluiert werden?

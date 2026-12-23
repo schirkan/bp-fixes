@@ -1,0 +1,129 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.InteropServices;
+using BpPatch.Runtime;
+
+internal static class NativeConsole
+{
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool AttachConsole(int dwProcessId);
+}
+
+namespace BpLauncher
+{
+    internal static class Program
+    {
+        private static string patchDirHint = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+
+        private static void Log(string message)
+        {
+            try { File.AppendAllText(Path.Combine(Path.GetTempPath(), "bplauncher-trace.log"), DateTime.Now.ToString("HH:mm:ss.fff") + " | " + message + Environment.NewLine); } catch { }
+            try { File.AppendAllText(Path.Combine(patchDirHint, "bp-patch.log"), DateTime.Now.ToString("HH:mm:ss.fff") + " | " + message + Environment.NewLine); } catch { }
+        }
+
+        private static int Main(string[] args)
+        {
+            try { File.AppendAllText(Path.Combine(Path.GetTempPath(), "bplauncher-trace.log"), DateTime.Now.ToString("HH:mm:ss.fff") + " | Main betreten" + Environment.NewLine); } catch { }
+            try { NativeConsole.AttachConsole(-1); } catch { }
+            try
+            {
+                return RunCore(args);
+            }
+            catch (Exception ex)
+            {
+                try { File.AppendAllText(Path.Combine(Path.GetTempPath(), "bplauncher-crash.log"), ex.ToString() + Environment.NewLine); } catch { }
+                try { File.AppendAllText(Path.Combine(patchDirHint, "bp-patch.log"), "LAUNCHER-FEHLER | " + ex + Environment.NewLine); } catch { }
+                return 99;
+            }
+        }
+
+        private static int RunCore(string[] args)
+        {
+            string bpDir = null, patchDir = null, plan = null, entry = "Automate.exe";
+            var rest = new List<string>();
+            var passthrough = false;
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (passthrough) { rest.Add(args[i]); continue; }
+                switch (args[i])
+                {
+                    case "--": passthrough = true; break;
+                    case "--bp-dir": bpDir = args[++i]; break;
+                    case "--patch-dir": patchDir = args[++i]; break;
+                    case "--plan": plan = args[++i]; break;
+                    case "--entry": entry = args[++i]; break;
+                    default: rest.Add(args[i]); break;
+                }
+            }
+
+            patchDir = patchDir ?? AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+            plan = plan ?? Path.Combine(patchDir, "patch.json");
+            if (bpDir == null) bpDir = DetectBpDir();
+            if (bpDir == null || !Directory.Exists(bpDir))
+            {
+                Console.Error.WriteLine("Blue-Prism-Installationsverzeichnis nicht gefunden. Bitte --bp-dir angeben.");
+                return 2;
+            }
+
+            var runtimeAssembly = Path.Combine(patchDir, "BpPatch.Runtime.dll");
+            if (!File.Exists(runtimeAssembly))
+            {
+                Console.Error.WriteLine("BpPatch.Runtime.dll fehlt im Patch-Verzeichnis: " + patchDir);
+                return 3;
+            }
+
+            var logPath = Path.Combine(patchDir, "bp-patch.log");
+            var rules = PatchPlanLoader.Load(plan);
+            Console.WriteLine("Regeln aus " + plan + ": " + rules.Count);
+
+            Log("Launcher: Patch-Vorbereitung startet");
+            var artifacts = PatchPreparer.Prepare(bpDir, patchDir, rules, m => Console.WriteLine("[BP-PATCH] " + m));
+            Log("Launcher: Patch-Vorbereitung fertig (" + artifacts.Count + ")");
+            var shadowDir = Path.Combine(patchDir, "shadow");
+            var patchedMap = new System.Collections.Generic.Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var a in artifacts) patchedMap[a.OriginalName + ".dll"] = a.FilePath;
+            ShadowBuilder.Prepare(bpDir, shadowDir, patchedMap, m => Console.WriteLine("[BP-PATCH] " + m));
+            Console.WriteLine("Shadow-Anwendungsbasis: " + shadowDir);
+            Log("Launcher: Shadow fertig");
+            foreach (var helper in new[] { "BpPatch.Runtime.dll", "dnlib.dll" })
+            {
+                var src = Path.Combine(patchDir, helper);
+                if (File.Exists(src))
+                {
+                    try { File.Copy(src, Path.Combine(shadowDir, helper), true); Log("Launcher: Hilfsdatei in Shadow: " + helper); }
+                    catch (Exception ex) { Log("Launcher: Hilfsdatei nicht kopierbar: " + helper + " (" + ex.Message + ")"); }
+                }
+            }
+
+            var domainConfig = Path.Combine(shadowDir, entry + ".config");
+            if (!File.Exists(domainConfig))
+                domainConfig = PatchPreparer.BuildConfig(Path.Combine(bpDir, entry + ".config"), artifacts, Path.Combine(patchDir, "BpLauncher.config"));
+
+            var setup = new AppDomainSetup
+            {
+                ApplicationBase = shadowDir,
+                ConfigurationFile = domainConfig,
+            };
+
+            Log("Launcher: AppDomain wird erstellt (Base=" + shadowDir + ")");
+            var domain = AppDomain.CreateDomain("BpPatched", null, setup);
+            Log("Launcher: AppDomain erstellt");
+            var bootstrapper = (Bootstrapper)domain.CreateInstanceFromAndUnwrap(runtimeAssembly, typeof(Bootstrapper).FullName);
+            Log("Launcher: Bootstrapper geladen");
+            bootstrapper.Run(bpDir, patchDir, plan, logPath, entry, rest.ToArray(), shadowDir);
+            return 0;
+        }
+
+        private static string DetectBpDir()
+        {
+            var candidates = new[]
+            {
+                @"C:\Program Files\Blue Prism Limited\Blue Prism Automate",
+                @"C:\Program Files (x86)\Blue Prism Limited\Blue Prism Automate",
+            };
+            foreach (var c in candidates) if (Directory.Exists(c)) return c;
+            return null;
+        }
+    }
+}

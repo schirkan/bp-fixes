@@ -5,6 +5,10 @@ obj/
 *.suo
 .vs/
 
+# Deployment-/Shadow-Ordner (generiert)
+artifacts/
+src/decompiled/
+
 # Zugangsdaten / Secrets
 context/credentials.md
 context/*.local.*
