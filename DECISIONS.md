@@ -151,3 +151,38 @@ Das Log nennt jetzt den Eltern-Kontext des Baums, damit sich die Laufzeit je Bau
 zuordnen laesst.
 Merksatz: ein typweiter Patch (hier aps) wirkt auf alle Instanzen - der Guard im
 Hook entscheidet nur ueber das Verhalten, nicht ueber die Patch-Wirkung.
+
+## 2026-12-24 - Fenstertitel ohne Patch-Marker
+Martin wollte den Marker `[BP-Patch: Fix01/02/03]` aus dem Fenstertitel entfernt.
+Entscheidung: der Lade-Nachweis bleibt, aber diskreter - der Titel endet jetzt nur noch
+auf ` (patched)`. Das Suffix setzt dieselbe Hook-Stelle (`MainWindowTitle.MarkLoaded` auf
+`frmApplication.bxr` und `ShowPage`) und erscheint daher weiterhin nur, wenn die
+gepatchte AutomateUI.dll und die Runtime-Assembly geladen sind.
+Umsetzung: `MainWindowTitle.Marker` wurde zu `LegacyMarker` (nur noch zum Entfernen eines
+alten Titels, falls ein aelterer Stand laeuft); der Titel wird als `Basis + Suffix` gesetzt.
+Der UIA-Test prueft jetzt auf `(patched)` statt auf `[BP-Patch`.
+
+## 2026-12-24 - Vergleichsmessung optimierter Filterlauf vs. Originalpfad
+Um einen echten Vorher/Nachher-Vergleich zu bekommen, ohne eine zweite Installation
+oder ein ungepatchtes Blue Prism bereitzustellen, gibt es zwei Wege: entweder ein
+zweites Blue Prism ohne Patch - oder derselbe Baum, aber der Originalpfad im Hook.
+Gewaehlt: der Originalpfad im Hook, gesteuert ueber die Umgebungsvariable
+BP_PATCH_BASELINE=1. Damit laeuft in einem Blue-Prism-Prozess wahlweise
+- der optimierte Lauf (Fix 01) oder
+- der Originalpfad von `GroupTreeControl.aps` (ClearGroupCache -> ClearFilter ->
+  FilterByNode mit CurrentCultureIgnoreCase auf TreeNode.Text; FilterByNode macht
+  intern Snapshot/Klon und ExpandAll()).
+Der Originalpfad wurde aus dem dekompilierten Quelltext und dem IL nachgebaut,
+nicht geraten.
+Skript: `scripts/measure-filter-comparison.ps1` (fuehrt beide Laeufe nacheinander aus,
+schreibt `measure-optimiert.log` und `measure-baseline.log` und wertet die Dauern aus).
+Ergebnis auf dieser Installation (Filter 'system', 3 Treffer, 7 Knoten):
+- optimiert : 376 ms (1. Lauf), 109 ms, 107 ms
+- Original  : 490 ms (1. Lauf),  57 ms, 123 ms
+Bei nur 7 Knoten liegt der Unterschied im Rauschen - beide Pfade sind hier schnell.
+Der Vorteil des Fixes (kein ExpandAll, kein Cache-Reset pro Tastendruck, Match auf
+dem Daten-Namen mit OrdinalIgnoreCase) skaliert mit der Baumgroesse. Fuer den
+belastbaren Nachweis braucht es die Zielinstallation mit vielen Prozessen und
+Berechtigungen.
+Merksatz: fuer einen Vergleich braucht man nicht zwingend einen ungepatchten
+Stand - es reicht, den Originalpfad im gepatchten Build reproduzierbar zu machen.

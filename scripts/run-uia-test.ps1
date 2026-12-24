@@ -7,10 +7,18 @@
 param(
   [string]$Filter = 'system',
   [string]$LogPath = '',
-  [int]$TimeoutSec = 600
+  [int]$TimeoutSec = 600,
+  # Vergleichsmessung: BP_PATCH_BASELINE=1 laesst den Filter ueber den Originalpfad
+  # laufen (ClearGroupCache + FilterByNode mit ExpandAll) - damit gibt es auf demselben
+  # Baum mit demselben Filtertext einen echten Vorher/Nachher-Vergleich.
+  [switch]$Baseline
 )
 
 $ErrorActionPreference = 'Stop'
+# Anfuehrungszeichen aus dem Filtertext entfernen (kommt er ueber die Kommandozeile).
+$Filter = $Filter.Trim().Trim("'").Trim('"')
+# Vergleichsmodus an den Blue-Prism-Prozess durchreichen (Vererbung der Prozessumgebung).
+if ($Baseline) { $env:BP_PATCH_BASELINE = '1' } else { Remove-Item Env:\BP_PATCH_BASELINE -ErrorAction SilentlyContinue }
 # PSScriptRoot ist nicht in allen Aufrufkontexten gesetzt (z. B. Scheduled Task)
 $here = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 $root = Split-Path -Parent $here
@@ -77,6 +85,7 @@ Log ('UIA-Test: ' + ($testArgs -join ' '))
 $out = & $uia @testArgs 2>&1
 $out | ForEach-Object { Log $_ }
 Log ('UIA-Test ExitCode: ' + $LASTEXITCODE)
+if ($Baseline) { Log 'Vergleichslauf aktiv (BP_PATCH_BASELINE=1) - der Filter lief ueber den Originalpfad.' }
 
 # 5) Blue Prism wieder beenden (die Datei BpPatch.Runtime.dll bleibt sonst gesperrt)
 if (-not $proc.HasExited) {

@@ -39,7 +39,7 @@ eigenen Launcher bzw. eine Shadow-Anwendungsbasis.
   `StudioFilter.Filter wiederhergestellt` / `StudioFilterPerf.Filter angewandt`.
 - **Loader repariert**: ShadowBuilder ersetzt vorhandene Shadow-Eintraege (vorher lag dort das Original),
   `BpPatch.Runtime` wird im Load-Kontext geladen, `BpPatch.Runtime.dll` liegt zusaetzlich im Shadow.
-- **Lade-Nachweis**: Fenstertitel enthaelt `[BP-Patch: Fix01/02/03]`.
+- **Lade-Nachweis**: Fenstertitel endet auf ` (patched)`.
 - **Automatisierter GUI-Test**: `src/BpPatch.UiaTest` + `scripts/run-uia-test.ps1` (Anmeldung, Studio-Tab,
   Filter setzen, Tabwechsel, Pruefung) - laeuft ueber `scripts/run-in-interactive-session.ps1`
   in der interaktiven Sitzung (der Gateway laeuft in Session 0 und sieht den Desktop nicht).

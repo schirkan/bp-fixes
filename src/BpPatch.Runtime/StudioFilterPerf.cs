@@ -31,6 +31,23 @@ namespace BpPatch.Runtime.Plugin
         /// <summary>Ruhezeit in Millisekunden, bevor der Filter angewandt wird.</summary>
         public const int DebounceMilliseconds = 300;
 
+        /// <summary>
+        /// Vergleichsmodus: gesetzt die Umgebungsvariable BP_PATCH_BASELINE=1, laeuft
+        /// der Filter ueber den Originalpfad (ClearGroupCache + CurrentCultureIgnoreCase-
+        /// Match + ExpandAll-Verhalten) statt ueber den optimierten Lauf. Damit laesst sich
+        /// auf demselben Baum mit demselben Filtertext ein echter Vorher/Nachher-
+        /// Vergleich messen - die Umgebungsvariable erreicht den Blue-Prism-Prozess
+        /// ueber die Vererbung der Prozessumgebung des Launchers.
+        /// </summary>
+        public static bool BaselineMode
+        {
+            get
+            {
+                string value = Environment.GetEnvironmentVariable("BP_PATCH_BASELINE");
+                return value == "1" || string.Equals(value, "true", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
         private sealed class Pending
         {
             public Timer Timer;
@@ -66,6 +83,16 @@ namespace BpPatch.Runtime.Plugin
                     // Leeren Filter sofort anwenden - da gibt es nichts zu debouncen.
                     CancelPending(control);
                     ApplyFilter(control, string.Empty);
+                    return;
+                }
+
+                // Vergleichsmodus: statt des optimierten Laufs den Originalpfad
+                // (ClearGroupCache + FilterByNode mit ExpandAll) verwenden und
+                // die Dauer messen. Damit gibt es einen echten Vorher/Nachher-
+                // Vergleich auf demselben Baum mit demselben Filtertext.
+                if (BaselineMode)
+                {
+                    ApplyBaselineFilter(control, text);
                     return;
                 }
 
@@ -361,6 +388,54 @@ namespace BpPatch.Runtime.Plugin
                 current = parent.GetValue(current, null);
             }
             return false;
+        }
+
+        /// <summary>
+        /// Vergleichslauf: bildet den Originalpfad von GroupTreeControl.aps exakt nach
+        /// (ClearGroupCache -> ClearFilter bei aktivem Filter -> FilterByNode mit
+        /// CurrentCultureIgnoreCase auf TreeNode.Text). FilterByNode macht intern
+        /// Snapshot/Klon und ExpandAll() - genau die Teile, die Fix 01 vermeidet.
+        /// Die gemessene Dauer ist damit die Vergleichsbasis (ungepatcht).
+        /// </summary>
+        private static void ApplyBaselineFilter(object control, string text)
+        {
+            if (control == null) return;
+            var watch = Stopwatch.StartNew();
+            try
+            {
+                try
+                {
+                    var clearCache = control.GetType().GetMethod("ClearGroupCache", BindingFlags.Instance | BindingFlags.Public, null, Type.EmptyTypes, null);
+                    if (clearCache != null) clearCache.Invoke(control, null);
+                }
+                catch (Exception ex)
+                {
+                    Log("ClearGroupCache fehlgeschlagen: " + (ex.InnerException ?? ex).Message);
+                }
+
+                TreeView tree = GetTreeView(control);
+                if (tree == null) return;
+
+                if (IsTreeFiltered(tree)) InvokeClearFilter(tree);
+
+                var filterByNode = tree.GetType().GetMethod("FilterByNode", BindingFlags.Instance | BindingFlags.Public, null,
+                    new[] { typeof(Func<TreeNode, bool>) }, null);
+                if (filterByNode != null)
+                {
+                    var search = text;
+                    Func<TreeNode, bool> predicate = node => node.Text != null
+                        && node.Text.IndexOf(search, StringComparison.CurrentCultureIgnoreCase) >= 0;
+                    filterByNode.Invoke(tree, new object[] { predicate });
+                }
+
+                Log("Baseline (Originalpfad)" + TreeContext(control) + ": '" + text + "'"
+                    + " Knoten=" + CountNodes(tree.Nodes)
+                    + " Dauer=" + watch.ElapsedMilliseconds + " ms");
+            }
+            catch (Exception ex)
+            {
+                Log("Baseline-Filterlauf fehlgeschlagen: " + ex.Message);
+            }
         }
 
         /// <summary>

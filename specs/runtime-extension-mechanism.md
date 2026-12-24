@@ -111,9 +111,10 @@ Load-Kontext - der Typ liess sich deshalb nicht laden. Loesung: `Assembly.Load(b
 Load-Kontext, zusaetzlich Kopie der DLL in die Shadow-Anwendungsbasis.
 
 ### 3. Lade-Nachweis ueber den Fenstertitel
-Hook `MainWindowTitle.MarkLoaded` auf `frmApplication.bxr` und `frmApplication.ShowPage` setzt
-den Marker `[BP-Patch: Fix01/02/03]` in den Fenstertitel. Damit ist im Betrieb sofort
-erkennbar, ob die gepatchte Fassung laeuft.
+Hook `MainWindowTitle.MarkLoaded` auf `frmApplication.bxr` und `frmApplication.ShowPage` haengt
+das Suffix ` (patched)` an den Fenstertitel. Damit ist im Betrieb sofort erkennbar, ob die
+gepatchte Fassung laeuft. (Stand 24.12.2026: der Marker `[BP-Patch: Fix01/02/03]` wurde auf
+Martins Wunsch entfernt - der Titel lautet jetzt `Blue Prism - ... - v7.5.1 (patched)`.)
 
 ### 4. Bedienhinweis fuer automatisierte GUI-Tests
 Blue Prisms `SecurePasswordTextBox` fuellt sein `SecurePassword` nur bei echter

@@ -47,7 +47,13 @@
       Der optimierte Filterlauf gilt jetzt auch dort (Guard geaendert), die Seite
       rendert in dieser Installation per UIA-Test aber nicht (0 Edit-Felder) -
       Martin kann das manuell pruefen, die Logzeile nennt dann ctlResourceManagement.
-- [ ] Messaufbau fuer Performance-Vergleich (Testdaten: Prozess-/Gruppen-/Rollenanzahl, Zielwerte)
+- [x] Messaufbau fuer Performance-Vergleich: `scripts/measure-filter-comparison.ps1` faehrt den
+      Filterlauf zweimal - einmal optimiert, einmal ueber den Originalpfad
+      (Umgebungsvariable BP_PATCH_BASELINE=1). Ergebnis auf dieser Installation
+      (7 Knoten, 3 Treffer): optimiert 376/109/107 ms, Originalpfad 490/57/123 ms.
+      Bei so kleinen Baeumen liegt der Unterschied im Rauschen - der Effekt wird erst
+      bei vielen Prozessen/Berechtigungen sichtbar (Zielsystem mit 200 Queues fehlt noch).
+- [ ] Messaufbau auf dem Zielsystem wiederholen (viele Prozesse/Berechtigungen)
 - [ ] Zielsystem(e) festlegen (BP-Version, Pfade, Benutzerrechte, Startweg)
 - [ ] Apply-/Restore-Skript fuer das Zielsystem (`scripts/deploy-target.ps1` ist vorbereitet)
 - [ ] Optional: Variante D (Out-of-Process-Extension via JavaScriptInvoker/DotNetGateway) als Alternative evaluieren

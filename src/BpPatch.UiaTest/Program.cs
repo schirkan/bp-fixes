@@ -166,12 +166,12 @@ namespace BpPatch.UiaTest
                                .FirstOrDefault(w => w.Current.Name.IndexOf("Blue Prism", StringComparison.OrdinalIgnoreCase) >= 0)
                         ?? bpWindows[0];
 
-            // Lade-Nachweis: der Titel muss den Marker der gepatchten Fassung tragen.
+            // Lade-Nachweis: der Titel muss das Suffix der gepatchten Fassung tragen.
             string title = main.Current.Name ?? string.Empty;
             Write("Hauptfenster-Titel: '" + title + "'");
-            bool patched = title.Contains("[BP-Patch");
-            Write(patched ? "Titel enthaelt den Patch-Marker -> gepatchte Fassung laeuft"
-                          : "Titel enthaelt KEINEN Patch-Marker -> die gepatchte Fassung laeuft nicht!");
+            bool patched = title.Contains("(patched)");
+            Write(patched ? "Titel enthaelt das Patch-Suffix -> gepatchte Fassung laeuft"
+                          : "Titel enthaelt KEIN Patch-Suffix -> die gepatchte Fassung laeuft nicht!");
 
             if (dump)
             {
