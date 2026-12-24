@@ -40,10 +40,13 @@
       Hook `StudioFilterPerf` mit Debounce (300 ms), gezieltem Expandieren, Match auf `TreeNode.Name`
       (OrdinalIgnoreCase, mit Fallback auf den lokalisierten Anzeigamenamen) und `ClearGroupCache`
       nur zu Beginn einer Filtersitzung; Tests gegen den echten `FilterableTreeView` gruen
-- [x] **GUI-/Performance-Test Fix 01** (Log: StudioFilterPerf.*): Der Hook laeuft im echten Studio,
-      Logzeile 'StudioFilterPerf.Filter angewandt: Rechnung Treffer=0 Knoten=0 Dauer=580 ms'.
-      Achtung: 0 Treffer/0 Knoten heisst, der Testfilter passt zu keinem Knoten dieser
-      Installation - ein Zeitvergleich mit dem ungepatchten Stand ist damit noch nicht belastbar.
+- [x] **GUI-/Performance-Test Fix 01** (Log: StudioFilterPerf.*): Der Hook laeuft im echten Studio.
+      Mit Filter 'system' gibt es Treffer: 'Treffer=3 Knoten=7' (erster Lauf 743 ms,
+      danach 73-137 ms). Das Log nennt jetzt den Eltern-Kontext des Baums.
+- [ ] **Ressourcen-Baum verifizieren** (System > Resources, ctlResourceManagement):
+      Der optimierte Filterlauf gilt jetzt auch dort (Guard geaendert), die Seite
+      rendert in dieser Installation per UIA-Test aber nicht (0 Edit-Felder) -
+      Martin kann das manuell pruefen, die Logzeile nennt dann ctlResourceManagement.
 - [ ] Messaufbau fuer Performance-Vergleich (Testdaten: Prozess-/Gruppen-/Rollenanzahl, Zielwerte)
 - [ ] Zielsystem(e) festlegen (BP-Version, Pfade, Benutzerrechte, Startweg)
 - [ ] Apply-/Restore-Skript fuer das Zielsystem (`scripts/deploy-target.ps1` ist vorbereitet)

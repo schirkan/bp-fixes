@@ -327,18 +327,20 @@ namespace BpPatch.Runtime.Plugin
         {
             try
             {
+                var names = new List<string>();
                 object current = control;
-                for (int i = 0; i < 8 && current != null; i++)
+                for (int i = 0; i < 10 && current != null; i++)
                 {
                     string name = current.GetType().Name;
                     if (name != "GroupTreeControl" && name != "TreeViewAndFilter")
-                    {
-                        return " [" + name + "]";
-                    }
+                        names.Add(name);
                     var parent = current.GetType().GetProperty("Parent", BindingFlags.Instance | BindingFlags.Public);
                     if (parent == null) break;
                     current = parent.GetValue(current, null);
                 }
+                if (names.Count == 0) return "";
+                names.Reverse();
+                return " [" + string.Join(" > ", names) + "]";
             }
             catch { }
             return "";

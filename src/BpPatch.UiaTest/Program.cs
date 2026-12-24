@@ -309,18 +309,46 @@ namespace BpPatch.UiaTest
                 Write("System-Tab: '" + systemTab.Current.Name + "' - oeffne (Ressourcen-Baum)");
                 SelectTab(systemTab);
                 Thread.Sleep(5000);
-                // Filterfeld des Ressourcen-Baums: das erste Edit in der linken
-                // Haelfte, das kein 'txtFilter'/'ProcessesFilterText' ist.
-                var resourceFilter = FindResourceFilter(main);
-                if (resourceFilter != null)
+                // In der Navigation des System-Tabs den Punkt "Ressourcen"
+                // ("Resources") waehlen - dort steht der Ressourcen-Baum.
+                var navItem = FindTreeItemContaining(main, "resource");
+                if (navItem != null)
                 {
-                    Write("Ressourcen-Filterfeld gefunden - setze 'system'");
-                    SetText(resourceFilter, "system");
-                    Thread.Sleep(5000);
-                    foreach (string line in ReadPatchLog("StudioFilterPerf."))
-                        if (line.Contains("system")) Write("  " + line);
+                    Write("Navigationspunkt gefunden: '" + navItem.Current.Name + "'");
+                    SelectTreeItem(navItem);
+                    Thread.Sleep(6000);
                 }
-                else Write("Ressourcen-Filterfeld nicht gefunden.");
+                else Write("Navigationspunkt 'Ressourcen' nicht gefunden.");
+                // Filterfeld des Ressourcen-Baums: alle Edit-Felder der linken
+                // Haelfte probieren und am Log pruefen, welcher Filterlauf
+                // ausgeloest wurde (der Log nennt den Eltern-Kontext des Baums).
+                int before = ReadPatchLog("StudioFilterPerf.").Count;
+                // Die System-Seite wird in einem eigenen Fenster gerendert -
+                // deshalb alle Blue-Prism-Fenster beruecksichtigen.
+                var allWindows = FindBpWindows();
+                allWindows.Insert(0, main);
+                Write("Blue-Prism-Fenster: " + allWindows.Count);
+                var candidates = new List<AutomationElement>();
+                foreach (AutomationElement w in allWindows)
+                    candidates.AddRange(FindLeftEdits(w));
+                Write("Edit-Felder auf der Seite: " + candidates.Count);
+                foreach (AutomationElement candidate in candidates)
+                {
+                    Write("Kandidat-Filterfeld: Id='" + candidate.Current.AutomationId + "' Name='"
+                          + candidate.Current.Name + "'");
+                    SetText(candidate, "system");
+                    Thread.Sleep(3500);
+                    var newLines = ReadPatchLog("StudioFilterPerf.");
+                    if (newLines.Count > before)
+                    {
+                        Write("Filterlauf ausgeloest - Treffer:");
+                        for (int i = before; i < newLines.Count; i++) Write("  " + newLines[i]);
+                        break;
+                    }
+                    SetText(candidate, string.Empty);
+                    Thread.Sleep(1000);
+                    before = ReadPatchLog("StudioFilterPerf.").Count;
+                }
                 // zurueck in den Control Room
                 var backControl = FindTabByName(main, new[] { "control" });
                 if (backControl != null) { SelectTab(backControl); Thread.Sleep(2000); }
@@ -366,6 +394,56 @@ namespace BpPatch.UiaTest
                         return e;
                     }
                     catch { }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        /// <summary>Alle Edit-Felder des Fensters (ohne die Login-Felder).</summary>
+        private static List<AutomationElement> FindLeftEdits(AutomationElement main)
+        {
+            var result = new List<AutomationElement>();
+            try
+            {
+                var edits = FindAllSafe(main, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit), 40);
+                if (edits == null) return result;
+                foreach (AutomationElement e in edits)
+                {
+                    try
+                    {
+                        System.Windows.Rect r = e.Current.BoundingRectangle;
+                        if (r.Width <= 0 || r.Height <= 0) continue;
+                        string id = e.Current.AutomationId ?? string.Empty;
+                        if (id == "txtPassword" || id == "txtUsername") continue;
+                        result.Add(e);
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+            return result;
+        }
+
+        /// <summary>Sucht einen TreeItem, dessen Name den Text enthaelt.</summary>
+        private static AutomationElement FindTreeItemContaining(AutomationElement main, string text)
+        {
+            try
+            {
+                var trees = FindAllSafe(main, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Tree), 25);
+                if (trees == null) return null;
+                foreach (AutomationElement tr in trees)
+                {
+                    var items = tr.FindAll(TreeScope.Descendants, Condition.TrueCondition);
+                    foreach (AutomationElement item in items)
+                    {
+                        try
+                        {
+                            if ((item.Current.Name ?? string.Empty).IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0)
+                                return item;
+                        }
+                        catch { }
+                    }
                 }
             }
             catch { }

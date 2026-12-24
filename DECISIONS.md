@@ -130,3 +130,24 @@ Regel: eine Position `end` immer gegen den tatsaechlichen Codepfad pruefen. Robu
 Aufrufer als Messpunkt: `hz()` ruft `hx()` - mit `aftercall hx` sitzt der Ende-Hook direkt
 nach dem Aufruf und wird immer erreicht. Zusaetzlich fehlte der Start-Hook des Tab-Aufbaus.
 Messwerte (09:03): Control Room gesamt 1097 ms, davon Queue-Baum 24 ms.
+
+## 2026-12-24 - Fix 01 gilt jetzt fuer alle GroupTreeControls (Ressourcen, Warteschlangen)
+Martins Beobachtung: im Control Room sind nicht die Queues das Problem, sondern die
+Ressourcen und der Ressourcen-Baum auf der rechten Seite.
+Befund im Code: die Belege zeigen, dass rechts im Control Room die ctlResourceView
+haengt (Spalten Version/State/Session Info/Members/Connection/Resource Type). Der
+Ressourcen-Baum selbst ist ein GroupTreeControl in ctlResourceManagement
+(Seite System > Resources) - und der war bisher vom optimierten Filterlauf ausgenommen:
+der Guard IsStudioTree schickte alle anderen GroupTreeControls in den
+Originalfilterlauf (ExpandAll, Cache-Invalidierung pro Tastendruck, Match auf
+TreeNode.Text mit CurrentCultureIgnoreCase).
+Der Patch ersetzt GroupTreeControl.aps aber typweit - der Guard entschied nur,
+welcher Algorithmus lief. Deshalb reicht eine Aenderung des Guards:
+- alle GroupTreeControls bekommen jetzt den optimierten Lauf,
+- der Debounce (300 ms) bleibt auf den Studio-Baum beschraenkt (dort war das
+  Flackern der rechten Leiste die Ursache),
+- die uebrigen Baeume werden synchron gefiltert (kein Verzoegern).
+Das Log nennt jetzt den Eltern-Kontext des Baums, damit sich die Laufzeit je Baum
+zuordnen laesst.
+Merksatz: ein typweiter Patch (hier aps) wirkt auf alle Instanzen - der Guard im
+Hook entscheidet nur ueber das Verhalten, nicht ueber die Patch-Wirkung.
