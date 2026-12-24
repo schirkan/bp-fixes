@@ -14,6 +14,9 @@ namespace BpPatch.Runtime.Plugin
         /// <summary>Marker, der im Fenstertitel steht (kurz, damit er nicht stoert).</summary>
         public const string Marker = "[BP-Patch: Fix01/02/03]";
 
+        /// <summary>Zusaetzlicher Suffix am Titel (von Martin gewuenscht).</summary>
+        public const string Suffix = " (patched)";
+
         private static bool _logged;
 
         /// <summary>
@@ -29,8 +32,16 @@ namespace BpPatch.Runtime.Plugin
                 if (textProp == null || !textProp.CanRead || !textProp.CanWrite) return;
 
                 string current = textProp.GetValue(form, null) as string ?? string.Empty;
-                if (current.IndexOf(Marker, StringComparison.Ordinal) < 0)
-                    textProp.SetValue(form, current.TrimEnd() + " " + Marker, null);
+                // Der Titel wird zweimal gesetzt (bxr und ShowPage) - deshalb muss
+                // die Ersetzung idempotent sein: vorhandenen Marker/Suffix
+                // entfernen und neu anhaengen.
+                string baseTitle = current;
+                int markerPos = baseTitle.IndexOf(Marker, StringComparison.Ordinal);
+                if (markerPos >= 0) baseTitle = baseTitle.Substring(0, markerPos);
+                if (baseTitle.EndsWith(Suffix, StringComparison.Ordinal))
+                    baseTitle = baseTitle.Substring(0, baseTitle.Length - Suffix.Length);
+
+                textProp.SetValue(form, baseTitle.TrimEnd() + " " + Marker + Suffix, null);
 
                 if (!_logged)
                 {

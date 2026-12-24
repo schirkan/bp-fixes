@@ -281,9 +281,219 @@ namespace BpPatch.UiaTest
             sw.Stop();
             Write("Control-Tab nach " + (sw.ElapsedMilliseconds / 1000.0) + " s aktiv");
             foreach (string line in ReadPatchLog("ControlRoomPerf.")) Write("  " + line);
+
+            // Struktur des Control-Tabs ausgeben: damit laesst sich der
+            // Ressourcen-Baum auf der rechten Seite identifizieren.
+            Write("--- Struktur des Control-Tabs ---");
+            DumpControlRoom(main);
+
+            // Filter des Control-Room-Baums (txtFilter) setzen: damit wird
+            // der Filterlauf des Control-Room-Baums gemessen.
+            var crFilter = FindEditById(new List<AutomationElement> { main }, "txtFilter");
+            if (crFilter != null)
+            {
+                Write("Control-Room-Filterfeld 'txtFilter' gefunden - setze 'system'");
+                SetText(crFilter, "system");
+                Thread.Sleep(4000);
+                foreach (string line in ReadPatchLog("StudioFilterPerf."))
+                    if (line.Contains("system")) Write("  " + line);
+            }
+            else Write("Control-Room-Filterfeld 'txtFilter' nicht gefunden.");
+
+            // System-Tab (Ressourcen-Seite) suchen: dort steht der
+            // Ressourcen-Baum (GroupTreeControl), der bisher den langsamen
+            // Originalfilterlauf bekam.
+            var systemTab = FindTabByName(main, new[] { "system" });
+            if (systemTab != null)
+            {
+                Write("System-Tab: '" + systemTab.Current.Name + "' - oeffne (Ressourcen-Baum)");
+                SelectTab(systemTab);
+                Thread.Sleep(5000);
+                // Filterfeld des Ressourcen-Baums: das erste Edit in der linken
+                // Haelfte, das kein 'txtFilter'/'ProcessesFilterText' ist.
+                var resourceFilter = FindResourceFilter(main);
+                if (resourceFilter != null)
+                {
+                    Write("Ressourcen-Filterfeld gefunden - setze 'system'");
+                    SetText(resourceFilter, "system");
+                    Thread.Sleep(5000);
+                    foreach (string line in ReadPatchLog("StudioFilterPerf."))
+                        if (line.Contains("system")) Write("  " + line);
+                }
+                else Write("Ressourcen-Filterfeld nicht gefunden.");
+                // zurueck in den Control Room
+                var backControl = FindTabByName(main, new[] { "control" });
+                if (backControl != null) { SelectTab(backControl); Thread.Sleep(2000); }
+            }
+            else Write("System-Tab nicht gefunden.");
+
+            // In den Queue-Knoten klicken: dann steht rechts die
+            // Warteschlangen-/Ressourcen-Ansicht.
+            var queueNode = FindTreeItem(main, "Queue Management");
+            if (queueNode != null)
+            {
+                Write("Knoten 'Queue Management' angeklickt (rechte Seite)");
+                SelectTreeItem(queueNode);
+                Thread.Sleep(4000);
+                Write("--- Struktur der rechten Seite nach 'Queue Management' ---");
+                DumpRightSide(main);
+            }
             // Zurueck zum Studio, damit der Test in einem definierten Zustand endet.
             var back = FindStudioTab(main);
             if (back != null) { SelectTab(back); Thread.Sleep(1500); }
+        }
+
+        /// <summary>
+        /// Sucht das Filterfeld eines Ressourcen-Baums (linke Bildschirmhaelfte,
+        /// Edit-Feld, das nicht die bekannten Sonderfelder ist).
+        /// </summary>
+        private static AutomationElement FindResourceFilter(AutomationElement main)
+        {
+            try
+            {
+                int screenW = System.Windows.Forms.SystemInformation.VirtualScreen.Width;
+                var edits = FindAllSafe(main, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit), 25);
+                if (edits == null) return null;
+                foreach (AutomationElement e in edits)
+                {
+                    try
+                    {
+                        string id = e.Current.AutomationId ?? string.Empty;
+                        if (id == "txtFilter" || id == "ProcessesFilterText") continue;
+                        System.Windows.Rect r = e.Current.BoundingRectangle;
+                        if (r.Width <= 0) continue;
+                        if (r.X > screenW / 2) continue;
+                        return e;
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        /// <summary>Sucht einen TreeItem anhand seines Namens.</summary>
+        private static AutomationElement FindTreeItem(AutomationElement main, string name)
+        {
+            try
+            {
+                var trees = FindAllSafe(main, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Tree), 25);
+                if (trees == null) return null;
+                foreach (AutomationElement tr in trees)
+                {
+                    var items = tr.FindAll(TreeScope.Children, Condition.TrueCondition);
+                    foreach (AutomationElement item in items)
+                    {
+                        try
+                        {
+                            if (string.Equals(item.Current.Name, name, StringComparison.OrdinalIgnoreCase))
+                                return item;
+                        }
+                        catch { }
+                    }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        /// <summary>Klickt einen TreeItem an (Mausklick auf seine Mitte).</summary>
+        private static void SelectTreeItem(AutomationElement item)
+        {
+            try
+            {
+                System.Windows.Rect r = item.Current.BoundingRectangle;
+                if (r.Width <= 0) return;
+                int x = (int)(r.X + 10);
+                int y = (int)(r.Y + r.Height / 2);
+                SetCursorPos(x, y);
+                Thread.Sleep(150);
+                mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, IntPtr.Zero);
+                Thread.Sleep(60);
+                mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, IntPtr.Zero);
+                Thread.Sleep(500);
+            }
+            catch (Exception ex) { Write("TreeItem-Klick fehlgeschlagen: " + ex.Message); }
+        }
+
+        /// <summary>
+        /// Gibt alle Elemente aus, die auf der rechten Bildschirmhaelfte liegen -
+        /// das ist der Bereich, den Martin als "Ressourcen-Bereich" bezeichnet.
+        /// </summary>
+        private static void DumpRightSide(AutomationElement main)
+        {
+            try
+            {
+                int screenW = System.Windows.Forms.SystemInformation.VirtualScreen.Width;
+                int threshold = screenW / 2;
+                var all = FindAllSafe(main, Condition.TrueCondition, 40);
+                if (all == null) return;
+                foreach (AutomationElement e in all)
+                {
+                    try
+                    {
+                        System.Windows.Rect r = e.Current.BoundingRectangle;
+                        if (r.Width <= 0 || r.Height <= 0) continue;
+                        if (r.X < threshold) continue;
+                        string type = e.Current.ControlType.ProgrammaticName.Replace("ControlType.", "");
+                        if (type == "Text" || type == "Pane" || type == "Group") continue;
+                        Write("  rechts | " + type + " | Name='" + e.Current.Name + "' | Klasse='"
+                              + e.Current.ClassName + "' | Id='" + e.Current.AutomationId + "' | pos="
+                              + (int)r.X + "," + (int)r.Y + " " + (int)r.Width + "x" + (int)r.Height);
+                    }
+                    catch { }
+                }
+            }
+            catch (Exception ex) { Write("Rechte-Seite-Dump fehlgeschlagen: " + ex.Message); }
+        }
+
+        /// <summary>
+        /// Gibt die Elemente des Control-Tabs aus (Baeume, Listen, Filterfelder)
+        /// - damit laesst sich der Ressourcen-Baum auf der rechten Seite finden.
+        /// </summary>
+        private static void DumpControlRoom(AutomationElement main)
+        {
+            try
+            {
+                var trees = FindAllSafe(main, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Tree), 25);
+                if (trees != null)
+                {
+                    foreach (AutomationElement tr in trees)
+                    {
+                        try
+                        {
+                            System.Windows.Rect r = tr.Current.BoundingRectangle;
+                            Write("  Tree | Name='" + tr.Current.Name + "' | Klasse='" + tr.Current.ClassName
+                                  + "' | Id='" + tr.Current.AutomationId + "' | pos="
+                                  + (int)r.X + "," + (int)r.Y + " " + (int)r.Width + "x" + (int)r.Height);
+                            var items = tr.FindAll(TreeScope.Children, Condition.TrueCondition);
+                            int shown = 0;
+                            foreach (AutomationElement item in items)
+                            {
+                                if (shown++ >= 12) { Write("    ..."); break; }
+                                Write("    Item | Name='" + item.Current.Name + "' | Id='" + item.Current.AutomationId + "'");
+                            }
+                        }
+                        catch { }
+                    }
+                }
+                var edits = FindAllSafe(main, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit), 25);
+                if (edits != null)
+                {
+                    foreach (AutomationElement e in edits)
+                    {
+                        try
+                        {
+                            System.Windows.Rect r = e.Current.BoundingRectangle;
+                            Write("  Edit | Name='" + e.Current.Name + "' | Id='" + e.Current.AutomationId
+                                  + "' | passwort=" + e.Current.IsPassword + " | pos="
+                                  + (int)r.X + "," + (int)r.Y + " " + (int)r.Width + "x" + (int)r.Height);
+                        }
+                        catch { }
+                    }
+                }
+            }
+            catch (Exception ex) { Write("Control-Room-Dump fehlgeschlagen: " + ex.Message); }
         }
 
         /// <summary>Sucht einen Tab anhand mehrerer moeglicher Namen.</summary>

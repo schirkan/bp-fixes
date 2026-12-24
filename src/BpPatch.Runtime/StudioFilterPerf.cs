@@ -50,21 +50,29 @@ namespace BpPatch.Runtime.Plugin
             if (control == null) return;
             try
             {
-                // Der optimierte Filterlauf gilt nur fuer den Studio-Baum. Andere
-                // GroupTreeControls (Ressourcen, Warteschlangen im Studio) bekommen das
-                // Originalverhalten - sonst aendert sich dort das Verhalten (und die
-                // Ansicht beginnt zu flackern, weil der Filter verzoegert angewandt wird).
-                if (!IsStudioTree(control))
-                {
-                    ApplyLegacyFilter(control, text);
-                    return;
-                }
+                // Der optimierte Filterlauf gilt fuer ALLE GroupTreeControls -
+                // auch fuer den Ressourcen-Baum und die Warteschlangen-Baeume im
+                // Control Room. Diese litten unter dem Originalverfahren (ExpandAll
+                // und Cache-Invalidierung pro Tastendruck).
+                //
+                // Der Debounce bleibt auf den Studio-Baum beschraenkt: dort war das
+                // Flackern der rechten Leiste die Ursache. Die uebrigen Baeume
+                // werden synchron gefiltert (kein Verzoegern, aber trotzdem ohne
+                // ExpandAll und mit Match auf dem Daten-Namen).
+                bool studioTree = IsStudioTree(control);
 
                 if (string.IsNullOrWhiteSpace(text))
                 {
                     // Leeren Filter sofort anwenden - da gibt es nichts zu debouncen.
                     CancelPending(control);
                     ApplyFilter(control, string.Empty);
+                    return;
+                }
+
+                if (!studioTree)
+                {
+                    // Kein Debounce: der Filter wird sofort angewandt.
+                    ApplyFilter(control, text);
                     return;
                 }
 
@@ -167,7 +175,7 @@ namespace BpPatch.Runtime.Plugin
                 int matches = FilterTreeView(tree, text);
                 SetIsFiltered(control, true);
                 RememberApplied(control, text);
-                Log("Filter angewandt: '" + text + "' Treffer=" + matches
+                Log("Filter angewandt" + TreeContext(control) + ": '" + text + "' Treffer=" + matches
                     + " Knoten=" + CountNodes(tree.Nodes)
                     + " Dauer=" + watch.ElapsedMilliseconds + " ms");
             }
@@ -310,6 +318,32 @@ namespace BpPatch.Runtime.Plugin
         }
 
         /// <summary>Sucht den privaten FilterState-Typ (verschachtelte Klasse mit TreeView-Konstruktor).</summary>
+        /// <summary>
+        /// Liefert eine kurze Beschreibung des Baums (Kontext des Controls) fuer das Log.
+        /// Damit ist sichtbar, welcher Baum (Studio, Ressourcen, Warteschlangen ...)
+        /// wie lange braucht.
+        /// </summary>
+        private static string TreeContext(object control)
+        {
+            try
+            {
+                object current = control;
+                for (int i = 0; i < 8 && current != null; i++)
+                {
+                    string name = current.GetType().Name;
+                    if (name != "GroupTreeControl" && name != "TreeViewAndFilter")
+                    {
+                        return " [" + name + "]";
+                    }
+                    var parent = current.GetType().GetProperty("Parent", BindingFlags.Instance | BindingFlags.Public);
+                    if (parent == null) break;
+                    current = parent.GetValue(current, null);
+                }
+            }
+            catch { }
+            return "";
+        }
+
         /// <summary>
         /// Prueft, ob der Baum zum Studio gehoert. Der GroupTreeControl haengt in der
         /// ctlDevelopView (splitPanel.Panel1), also reicht der Elternpfad.

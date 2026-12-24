@@ -5,7 +5,7 @@
 # angemeldeten Benutzers). Der OpenClaw-Gateway laeuft in Session 0 und sieht den
 # Desktop des Benutzers nicht - UIA und Screenshots brauchen aber genau diesen.
 param(
-  [string]$Filter = 'Rechnung',
+  [string]$Filter = 'system',
   [string]$LogPath = '',
   [int]$TimeoutSec = 600
 )
