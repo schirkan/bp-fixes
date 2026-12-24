@@ -18,6 +18,18 @@ namespace BpPatch.Runtime
         private readonly string _logPath;
         private readonly HashSet<string> _loading = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>
+        /// Unsere eigene Runtime-Assembly. Sie wird bewusst per Assembly.Load(byte[])
+        /// in den Load-Kontext geladen: die gepatchten BP-Assemblies liegen im
+        /// Load-Kontext (Probing ueber das Shadow-Basisverzeichnis) und koennen nur
+        /// dorthin gehoerende Assemblies binden. Ein per LoadFrom geladenes
+        /// BpPatch.Runtime (anderer Kontext) fuehrt sonst zu
+        /// "Der Typ ... konnte nicht geladen werden".
+        /// </summary>
+        private Assembly _runtimeAssembly;
+
+        private const string RuntimeAssemblyName = "BpPatch.Runtime";
+
         public PatchResolver(string bpDir, string patchDir, List<PatchRule> rules, string logPath, string shadowDir = null)
         {
             _bpDir = bpDir;
@@ -33,6 +45,11 @@ namespace BpPatch.Runtime
             string name;
             try { name = new AssemblyName(args.Name).Name; } catch { return null; }
             if (string.IsNullOrEmpty(name)) return null;
+
+            // Unsere Runtime-Assembly: immer die eigene Instanz im Load-Kontext liefern,
+            // sonst kann die gepatchte BP-Assembly den Hook-Typ nicht binden.
+            if (string.Equals(name, RuntimeAssemblyName, StringComparison.OrdinalIgnoreCase))
+                return LoadRuntimeAssembly();
 
             // Bereits geladene Assemblies zuerst: so teilen sich Hook-Aufruf und Hook-Logik
             // garantiert dieselbe Assembly-Instanz (der In-Memory-Zustand waere sonst geteilt).
@@ -94,6 +111,37 @@ namespace BpPatch.Runtime
             finally
             {
                 lock (_loading) { _loading.Remove(name); }
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Laedt BpPatch.Runtime in den Load-Kontext (Assembly.Load(byte[])), damit die
+        /// gepatchten BP-Assemblies (Load-Kontext) den Hook-Typ binden koennen.
+        /// </summary>
+        private Assembly LoadRuntimeAssembly()
+        {
+            if (_runtimeAssembly != null) return _runtimeAssembly;
+            lock (this)
+            {
+                if (_runtimeAssembly != null) return _runtimeAssembly;
+                foreach (var dir in _probeDirs)
+                {
+                    if (string.IsNullOrEmpty(dir)) continue;
+                    string candidate = Path.Combine(dir, RuntimeAssemblyName + ".dll");
+                    if (!File.Exists(candidate)) continue;
+                    try
+                    {
+                        var bytes = File.ReadAllBytes(candidate);
+                        _runtimeAssembly = Assembly.Load(bytes);
+                        Log("Resolver: " + RuntimeAssemblyName + " im Load-Kontext geladen (" + candidate + ")");
+                        return _runtimeAssembly;
+                    }
+                    catch (Exception ex)
+                    {
+                        Log("Resolver: " + RuntimeAssemblyName + " konnte nicht geladen werden: " + ex.Message);
+                    }
+                }
             }
             return null;
         }

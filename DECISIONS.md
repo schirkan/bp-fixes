@@ -79,3 +79,46 @@ STA-Thread erzeugt werden - sonst funktionieren Zwischenablage und Drag-and-drop
   ob ein Hook gelaufen ist.
 - Neue Integrationstests TC-1..TC-3 mit echten Blue-Prism-Typen (gepatchte AutomateUI.dll +
   echte AutomateControls.dll) statt nur nachgebauten Typen.
+
+## 2026-12-24 - Loader: die gepatchte Assembly muss den Shadow-Eintrag physisch ersetzen
+Befund: der Fenstertitel zeigte zwar den Patch-Marker, aber im Log gab es keine einzige
+StudioFilter.*-Zeile. Ursache: die Shadow-Anwendungsbasis enthaelt die Blue-Prism-DLLs als
+Hardlink auf die Originaldatei. ShadowBuilder hat vorhandene Eintraege uebersprungen
+("Datei existiert, ueberspringen") - dadurch lag im Shadow das Original, und das Probing
+der AppDomain lud die ungepatchte Fassung.
+Fix: ShadowBuilder entfernt vorhandene Eintraege vor dem Kopieren (Hardlink loeschen,
+Originaldatei unveraendert) und legt die gepatchte Fassung neu an. Verifikation im Log:
+"[BP-PATCH] PRUEFUNG OK: AutomateUI.dll im Shadow entspricht der gepatchten Fassung".
+
+## 2026-12-24 - Loader: die Runtime-Assembly muss im Load-Kontext vorliegen
+Nach dem Shadow-Fix schlug der Hook-Aufruf mit "Der Typ BpPatch.Runtime.Plugin.MainWindowTitle
+... konnte nicht geladen werden" fehl. Grund: die ueber einen AssemblyResolve-Handler geladene
+BpPatch.Runtime liegt im LoadFrom-Kontext; die gepatchte AutomateUI.dll (Load-Kontext) bindet
+den Hook-Typen aber ueber die eigene Assembly-Referenz und sucht ihn im Load-Kontext.
+Fix: PatchResolver laedt BpPatch.Runtime per Assembly.Load(byte[]) in den Load-Kontext;
+zusaetzlich wird die DLL in die Shadow-Anwendungsbasis kopiert.
+
+## 2026-12-24 - Lade-Nachweis ueber den Fenstertitel
+Der Hook MainWindowTitle.MarkLoaded (Regeln auf AutomateUI.frmApplication.bxr und ShowPage,
+Position start, Argument this) haengt den Marker [BP-Patch: Fix01/02/03] an den Fenstertitel.
+Das ist der Nachweis, dass die gepatchte Fassung laeuft - im Log waere ein Hook sonst nicht
+von einem Originalstart zu unterscheiden.
+
+## 2026-12-24 - UIA-Test: Blue Prisms Passwortfeld braucht echte Tastatureingabe
+Der Login liest ctlAutomateInputSecurePassword.SecurePassword - nicht den sichtbaren Text.
+SecurePasswordTextBox fuellt diesen Wert nur ueber IsInputChar (echte Tastatureingabe) oder
+ProcessPasteClipboard/ProcessSetText (WM_PASTE/WM_SETTEXT). Nachgemessen:
+- WM_CHAR per PostMessage umgeht die WinForms-Verarbeitung -> Feld bleibt leer.
+- WM_SETTEXT/ValuePattern fuellt nur den maskierten Text, nicht das SecurePassword.
+- Funktionierender Weg: Feld per Mausklick fokussieren (setzt Fokus und Vordergrund) und
+  danach per SendInput mit KEYEVENTF_UNICODE wirklich tippen.
+Zusaetzlich: Benutzername und Passwort werden ueber die AutomationId (txtUsername/txtPassword)
+adressiert - die heuristische Edit-Suche lieferte zusaetzlich das Verbindungs-ComboBox.
+Merksatz: bei BP-Feldern immer AutomationId nutzen, nie Name.
+
+## 2026-12-24 - Passwort und Benutzername verifiziert
+Der Benutzername admin und das Passwort wurden gegen die LocalDB geprueft:
+(localdb)\BluePrismLocalDB, Datenbank BluePrism, Tabelle BPAUser (username=admin) und
+BPAPassword (Salt + PBKDF2-Hash, 64000 Iterationen, Ableitung nach
+BluePrism.Common.Security.PBKDF2PasswordHasher). Der Hash stimmt mit dem Passwort aus der
+Desktop-Datei ueberein. Die Anmeldefehler waren reine Bedienfehler des Testprogramms.

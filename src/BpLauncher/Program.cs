@@ -98,7 +98,11 @@ namespace BpLauncher
             ShadowBuilder.Prepare(bpDir, shadowDir, patchedMap, m => Console.WriteLine("[BP-PATCH] " + m));
             Console.WriteLine("Shadow-Anwendungsbasis: " + shadowDir);
             Log("Launcher: Shadow fertig");
-            foreach (var helper in new[] { "dnlib.dll" })
+            // dnlib (Werkzeug) und unsere Runtime-Assembly (Ziel der eingebauten Hooks)
+            // muessen im Shadow liegen: die gepatchte AutomateUI.dll bindet den Hook-Typ
+            // im Load-Kontext. Liegt die Runtime nur ausserhalb, schlaegt das Binding fehl
+            // ("Der Typ ... konnte nicht geladen werden").
+            foreach (var helper in new[] { "dnlib.dll", "BpPatch.Runtime.dll" })
             {
                 var src = Path.Combine(patchDir, helper);
                 if (File.Exists(src))

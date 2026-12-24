@@ -34,7 +34,17 @@ eigenen Launcher bzw. eine Shadow-Anwendungsbasis.
   Plan: `patches/fix-01-studio-treeview-filter-performance/patch.json`, Spec: `specs/fix-01-...md`
 - **Verifikation**: `BpPatch.Inspect` (statischer IL-Nachweis), `BpPatch.Test` (Logik-, Restore- und
   Laufzeit-Rauchtest inkl. JIT-Compile der gepatchten Methoden), `BpLauncher --prepare-only` (Patch ohne App-Start)
-- Offen: GUI-Test Fix 02 (nur Martin im Studio), Freigabe/Bau Fix 01, Zielsysteme, Deployment-Skript
+- **Fix 02 im echten Studio bestaetigt** (24.12.2026, UIA-Test): Filterwert "Rechnung" ueberlebt den
+  Tabwechsel Studio -> Home -> Studio. Logzeilen `StudioFilter.Filtertext gemerkt` /
+  `StudioFilter.Filter wiederhergestellt` / `StudioFilterPerf.Filter angewandt`.
+- **Loader repariert**: ShadowBuilder ersetzt vorhandene Shadow-Eintraege (vorher lag dort das Original),
+  `BpPatch.Runtime` wird im Load-Kontext geladen, `BpPatch.Runtime.dll` liegt zusaetzlich im Shadow.
+- **Lade-Nachweis**: Fenstertitel enthaelt `[BP-Patch: Fix01/02/03]`.
+- **Automatisierter GUI-Test**: `src/BpPatch.UiaTest` + `scripts/run-uia-test.ps1` (Anmeldung, Studio-Tab,
+  Filter setzen, Tabwechsel, Pruefung) - laeuft ueber `scripts/run-in-interactive-session.ps1`
+  in der interaktiven Sitzung (der Gateway laeuft in Session 0 und sieht den Desktop nicht).
+- Offen: belastbarer Fix-01-Messvergleich (Testfilter muss Knoten treffen), Fix 03 Messung,
+  Zielsysteme, Deployment-Skript
 
 ## Git
 - **Repo-Typ:** lokal ohne GitHub
@@ -64,7 +74,9 @@ eigenen Launcher bzw. eine Shadow-Anwendungsbasis.
 - `patches/fix-01-studio-treeview-filter-performance` - Patch-Plan Fix 01 (Filter-Performance)
 - `patches/combined` - Plan mit beiden Fixes (Deployment-Plan, `scripts/run-fixes.ps1`)
 - `patches/demo-trace` - Demo-Plan (`patch.json`) + Beschreibung
+- `src/BpPatch.UiaTest` - automatisierter GUI-Test (Anmeldung, Studio-Tab, Filter/Tabwechsel)
 - `scripts/build.ps1`, `scripts/decompile.ps1`, `scripts/run-demo.ps1`, `scripts/deploy-target.ps1`
+- `scripts/run-uia-test.ps1`, `scripts/run-in-interactive-session.ps1` - GUI-Test in der interaktiven Sitzung
 - `scripts/run-fix02.ps1` - Start des Studios mit Fix-02-Patch (GUI-Test durch Martin)
 - `scripts/run-fixes.ps1` - Start des Studios mit beiden Fixes (GUI-/Performance-Test durch Martin)
 

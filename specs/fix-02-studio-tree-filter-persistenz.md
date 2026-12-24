@@ -1,6 +1,6 @@
 # Fix 02 - Filter im Studio-Treeview merken (In-Memory, umgesetzt)
 
-Status: **gebaut und statisch verifiziert**. GUI-Nachweis im Studio steht aus (Martin).
+Status: **gebaut, statisch verifiziert und im Studio per UIA-Test bestaetigt** (24.12.2026).
 
 ## Ziel (Martin, 23.12.2026)
 Der Filterwert wird **ausschliesslich im Arbeitsspeicher** gehalten: kein Neustart-Survivor,
@@ -113,3 +113,25 @@ Nebenbefund aus dem Test: GroupTreeControl.arl (in ClearGroupCache) dereferenzie
 item.Tag as IGroupMember ohne Nullpruefung - ein Knoten ohne IGroupMember-Tag laesst
 ClearGroupCache mit einer NullReferenceException enden. In Blue Prism selbst ist das
 unproblematisch (alle Knoten tragen ein Tag), im Test wurde es deshalb aufgeraeumt.
+## GUI-Nachweis (24.12.2026, 08:50) - Filterwert ueberlebt den Tabwechsel
+Automatisiert ueber `src/BpPatch.UiaTest` (`scripts/run-uia-test.ps1`, gestartet in der
+interaktiven Sitzung per Scheduled Task). Log: `artifacts/patchdir/uia-test-detail.log`.
+
+Ablauf und Belege:
+- Anmeldung als `admin` erfolgreich (Studio-Tab gefunden).
+- `Filtertext gesetzt: Rechnung` / `Wert direkt nach dem Setzen: 'Rechnung'`
+- `Wechsel auf Tab: 'Home'` -> `Zurueck auf Tab: 'Studio'`
+- `Filterwert nach dem Tabwechsel: 'Rechnung'` -> **ERGEBNIS: OK**
+
+Gleichzeitig bestaetigt der Lauf die Hook-Kette in `artifacts/patchdir/bp-patch.log`:
+- `StudioFilter.Filtertext gemerkt: Rechnung`
+- `StudioFilterPerf.Filter angewandt: 'Rechnung' Treffer=0 Knoten=0 Dauer=580 ms`
+- `StudioFilter.Filter wiederhergestellt: Rechnung`
+- `StudioFilterPerf.Filter angewandt: 'Rechnung' Treffer=0 Knoten=0 Dauer=240 ms`
+
+Die Hooks laufen also in der echten Anwendung - der Filterwert wird beim Tippen gemerkt und
+beim Wiederaufbau der Studio-View wiederhergestellt.
+
+Hinweis zur Messung: `Treffer=0 Knoten=0` bedeutet, dass der Filterwert 'Rechnung' auf keinem
+Knoten dieser Installation passt. Der Zeitvergleich Fix 01 alt/neu ist damit noch nicht
+belastbar - dafuer ist ein Filterwert noetig, der tatsaechlich Knoten trifft.

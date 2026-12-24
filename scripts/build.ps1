@@ -6,7 +6,7 @@ $src = Join-Path $root "src"
 $out = Join-Path $root "artifacts\patchdir"
 
 New-Item -ItemType Directory -Force -Path $out | Out-Null
-foreach ($proj in "BpPatch.Runtime","BpPatch.Demo","BpPatch.Inspect","BpPatch.Test","BpLauncher") {
+foreach ($proj in "BpPatch.Runtime","BpPatch.Demo","BpPatch.Inspect","BpPatch.Test","BpPatch.UiaTest","BpLauncher") {
   $p = Join-Path $src "$proj\$proj.csproj"
   Write-Host "build $proj"
   dotnet build $p -c $Configuration -v minimal | Out-Host

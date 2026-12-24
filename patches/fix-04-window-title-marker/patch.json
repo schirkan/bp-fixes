@@ -1,0 +1,26 @@
+{
+  "rules": [
+    {
+      "targetAssembly": "AutomateUI",
+      "typeName": "AutomateUI.frmApplication",
+      "methodName": "bxr",
+      "action": "injectHook",
+      "hookAssembly": "BpPatch.Runtime",
+      "hookType": "BpPatch.Runtime.Plugin.MainWindowTitle",
+      "hookMethod": "MarkLoaded",
+      "hookArgument": "this",
+      "hookPosition": "start"
+    },
+    {
+      "targetAssembly": "AutomateUI",
+      "typeName": "AutomateUI.frmApplication",
+      "methodName": "ShowPage",
+      "action": "injectHook",
+      "hookAssembly": "BpPatch.Runtime",
+      "hookType": "BpPatch.Runtime.Plugin.MainWindowTitle",
+      "hookMethod": "MarkLoaded",
+      "hookArgument": "this",
+      "hookPosition": "start"
+    }
+  ]
+}

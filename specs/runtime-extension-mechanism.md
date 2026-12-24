@@ -94,3 +94,31 @@ zuverlaessig auf die gepatchte Fassung auf - die Shadow-Basis ist der verlaessli
 - `replaceBody` verlangt exakt gleiche Hook-Signatur wie die Zielmethode; generische Methoden
   werden uebersprungen.
 - Junction/Hardlink-Erstellung setzt lokales NTFS voraus; das Zielsystem muss das erlauben.
+## Nachtrag 24.12.2026 - die drei Loader-Fallen und ihre Loesungen
+
+### 1. Der Shadow-Eintrag muss physisch ersetzt werden
+Die Shadow-Anwendungsbasis verweist per Hardlink auf die Original-DLLs. Ein "existiert schon"-
+Skip liess deshalb die **Originaldatei** im Shadow liegen - das Probing der AppDomain lud die
+ungepatchte Fassung, obwohl der Patchplan korrekt war. Symptom: keine einzige Hook-Zeile im Log.
+`ShadowBuilder` entfernt den vorhandenen Eintrag jetzt (Hardlink loeschen, Original unveraendert)
+und legt die gepatchte Fassung neu an. Der Log enthaelt danach:
+`[BP-PATCH] PRUEFUNG OK: AutomateUI.dll im Shadow entspricht der gepatchten Fassung`.
+
+### 2. Die Runtime-Assembly muss im Load-Kontext liegen
+Die ueber `AssemblyResolve` geladene `BpPatch.Runtime` liegt im LoadFrom-Kontext. Die gepatchte
+`AutomateUI.dll` bindet den Hook-Typen aber ueber ihre eigene Assembly-Referenz im
+Load-Kontext - der Typ liess sich deshalb nicht laden. Loesung: `Assembly.Load(byte[])` im
+Load-Kontext, zusaetzlich Kopie der DLL in die Shadow-Anwendungsbasis.
+
+### 3. Lade-Nachweis ueber den Fenstertitel
+Hook `MainWindowTitle.MarkLoaded` auf `frmApplication.bxr` und `frmApplication.ShowPage` setzt
+den Marker `[BP-Patch: Fix01/02/03]` in den Fenstertitel. Damit ist im Betrieb sofort
+erkennbar, ob die gepatchte Fassung laeuft.
+
+### 4. Bedienhinweis fuer automatisierte GUI-Tests
+Blue Prisms `SecurePasswordTextBox` fuellt sein `SecurePassword` nur bei echter
+Tastatureingabe. `WM_CHAR`/`WM_SETTEXT` umgehen die WinForms-Verarbeitung und lassen das
+Passwortfeld leer (Anmeldung schlaegt dann mit "username or password is incorrect" fehl,
+obwohl Benutzername und Passwort korrekt sind). Funktionierender Weg: Feld per Mausklick
+fokussieren, dann per `SendInput`/`KEYEVENTF_UNICODE` tippen; Felder ueber `AutomationId`
+(`txtUsername`, `txtPassword`) adressieren.

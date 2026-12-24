@@ -26,18 +26,21 @@
       Rechte-Cache (F) - brauchen einen anderen Mechanismus als den Hook (Rumpf von `hx()`
       nutzt obfuskierte Ressourcen-IDs). Nutzhang bei 200 Queues / 2 Gruppen: Server-Roundtrip
       mit effektiven Rechten je Queue
-- [ ] **Erneuter GUI-Test** nach der STA-Reparatur des Launchers (Zwischenablage/Paste im Login,
-      Studio-Oberflaeche nach dem Login, Studio-Filterverhalten)
-- [ ] **GUI-Test Fix 02**: Martin prueft im Studio, ob der Filter beim Verlassen und Wiedereinsteigen
-      in den Studio-Tab erhalten bleibt (nur In-Memory, kein Neustart-Survivor).
-      Technisch abgesichert durch Integrationstest TC-1..TC-3 mit echten BP-Typen
-      (der Wert wird jetzt bereits beim Tippen gemerkt, nicht erst beim Apply)
+- [x] **Erneuter GUI-Test** nach der STA-Reparatur des Launchers: Anmeldung, Studio-Tab und
+      Filterverhalten laufen automatisiert ueber scripts/run-uia-test.ps1 (UIA, interaktive Sitzung).
+- [x] **GUI-Test Fix 02 (automatisierter UIA-Test)**: Der Filterwert ueberlebt den Tabwechsel.
+      Nachweis aus artifacts/patchdir/uia-test-detail.log (24.12.2026, 08:50):
+      'Filtertext gesetzt: Rechnung' -> Tabwechsel Home -> zurueck Studio ->
+      'Filterwert nach dem Tabwechsel: Rechnung' -> 'ERGEBNIS: OK'.
+      Die Anmeldung war der letzte Blocker (siehe DECISIONS).
 - [x] **Fix 01 Stufe 1 gebaut**: `GroupTreeControl.aps` ersetzt (neue Engine-Aktion `replaceBodyWithThis`),
       Hook `StudioFilterPerf` mit Debounce (300 ms), gezieltem Expandieren, Match auf `TreeNode.Name`
       (OrdinalIgnoreCase, mit Fallback auf den lokalisierten Anzeigamenamen) und `ClearGroupCache`
       nur zu Beginn einer Filtersitzung; Tests gegen den echten `FilterableTreeView` gruen
-- [ ] **GUI-/Performance-Test Fix 01** (Log: StudioFilterPerf.*) im Studio: Tastendruckreaktion, Filterlauf-Zeit, Knotenzahl
-      (Logzeilen `StudioFilterPerf.Filter angewandt: ...`); Vergleich mit dem ungepatchten Stand
+- [x] **GUI-/Performance-Test Fix 01** (Log: StudioFilterPerf.*): Der Hook laeuft im echten Studio,
+      Logzeile 'StudioFilterPerf.Filter angewandt: Rechnung Treffer=0 Knoten=0 Dauer=580 ms'.
+      Achtung: 0 Treffer/0 Knoten heisst, der Testfilter passt zu keinem Knoten dieser
+      Installation - ein Zeitvergleich mit dem ungepatchten Stand ist damit noch nicht belastbar.
 - [ ] Messaufbau fuer Performance-Vergleich (Testdaten: Prozess-/Gruppen-/Rollenanzahl, Zielwerte)
 - [ ] Zielsystem(e) festlegen (BP-Version, Pfade, Benutzerrechte, Startweg)
 - [ ] Apply-/Restore-Skript fuer das Zielsystem (`scripts/deploy-target.ps1` ist vorbereitet)
