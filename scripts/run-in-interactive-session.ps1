@@ -41,5 +41,7 @@ Start-Sleep -Seconds 2
 if (Test-Path $LogPath) { Write-Output '--- log ---'; Get-Content $LogPath | Out-String } else { Write-Output 'NO LOG FILE' }
 $info = Get-ScheduledTaskInfo -TaskName $TaskName -ErrorAction SilentlyContinue
 if ($info) { Write-Output ('last result: ' + $info.LastTaskResult) }
-Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
+# Der Task kann schon entfernt sein (z. B. wenn er manuell gestoppt wurde) - das
+# ist kein Fehler, deshalb wird der Fehler hier geschluckt.
+Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
 Write-Output 'task removed'
