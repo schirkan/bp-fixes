@@ -12,13 +12,6 @@ namespace BpPatch.Runtime.Plugin
     public static class MainWindowTitle
     {
         /// <summary>
-        /// Frueherer Marker im Titel - wird nicht mehr gesetzt, bleibt aber zur
-        /// Abwaehrung erhalten: laeuft die Anwendung noch mit einem alten Stand,
-        /// muss der alte Marker entfernt werden.
-        /// </summary>
-        public const string LegacyMarker = "[BP-Patch: Fix01/02/03]";
-
-        /// <summary>
         /// Suffix am Titel (von Martin gewuenscht). Er ist zugleich der Lade-Nachweis:
         /// er erscheint nur, wenn die gepatchte AutomateUI.dll und diese Runtime-
         /// Assembly geladen sind.
@@ -28,7 +21,7 @@ namespace BpPatch.Runtime.Plugin
         private static bool _logged;
 
         /// <summary>
-        /// Wird auf das Hauptfenster angewendet: haengt den Marker an den Titel an
+        /// Wird auf das Hauptfenster angewendet: haengt das Suffix an den Titel an
         /// (idempotent) und protokolliert das einmalig.
         /// </summary>
         public static void MarkLoaded(object form)
@@ -41,12 +34,9 @@ namespace BpPatch.Runtime.Plugin
 
                 string current = textProp.GetValue(form, null) as string ?? string.Empty;
                 // Der Titel wird zweimal gesetzt (bxr und ShowPage) - deshalb muss
-                // die Ersetzung idempotent sein: vorhandenen Marker/Suffix
-                // entfernen und neu anhaengen.
+                // die Ersetzung idempotent sein: ein vorhandenes Suffix wird
+                // entfernt und neu angehaengt.
                 string baseTitle = current;
-                // Altmarker entfernen (falls ein aelterer Stand laeuft).
-                int markerPos = baseTitle.IndexOf(LegacyMarker, StringComparison.Ordinal);
-                if (markerPos >= 0) baseTitle = baseTitle.Substring(0, markerPos);
                 if (baseTitle.EndsWith(Suffix, StringComparison.Ordinal))
                     baseTitle = baseTitle.Substring(0, baseTitle.Length - Suffix.Length);
 

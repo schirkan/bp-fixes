@@ -158,8 +158,8 @@ Entscheidung: der Lade-Nachweis bleibt, aber diskreter - der Titel endet jetzt n
 auf ` (patched)`. Das Suffix setzt dieselbe Hook-Stelle (`MainWindowTitle.MarkLoaded` auf
 `frmApplication.bxr` und `ShowPage`) und erscheint daher weiterhin nur, wenn die
 gepatchte AutomateUI.dll und die Runtime-Assembly geladen sind.
-Umsetzung: `MainWindowTitle.Marker` wurde zu `LegacyMarker` (nur noch zum Entfernen eines
-alten Titels, falls ein aelterer Stand laeuft); der Titel wird als `Basis + Suffix` gesetzt.
+Umsetzung: der Titel wird als `Basis + Suffix` gesetzt. Der fruehere Marker wird nicht mehr
+gesondert behandelt (auf Martins Wunsch - eine Bereinigung alter Titel ist nicht noetig).
 Der UIA-Test prueft jetzt auf `(patched)` statt auf `[BP-Patch`.
 
 ## 2026-12-24 - Vergleichsmessung optimierter Filterlauf vs. Originalpfad
