@@ -149,3 +149,31 @@ Logzeilen (in `bp-patch.log`):
 - Die Wirkung von A und der Messung ist im Studio zu verifizieren; danach entscheidet sich,
   ob C/D/F mit einem anderen Mechanismus (z. B. Eingriff in `clsServer.GetTree`) angegangen
   werden.
+## Messung im echten Studio (24.12.2026, 09:03)
+Automatisiert ueber den UIA-Test (Control-Tab oeffnen, Messzeilen aus `bp-patch.log` lesen).
+
+Logzeilen:
+- `ControlRoomPerf.ControlRoom geladen: Dauer=1097 ms Knoten=14`
+- `ControlRoomPerf.ControlRoom Queue-Baum: Dauer=24 ms Knoten=4`
+
+Einordnung:
+- Der komplette Aufbau des Control-Room-Tabs dauert rund **1,1 s**,
+  davon entfallen **24 ms** auf den Queue-Baum (`hx()`).
+- Die restliche Zeit liegt in den anderen Teilen des Tab-Aufbaus (`ht()`, `hy()`, `ia()`,
+  Scheduler-/Retired-Knoten, rechte Seite) - dort liegt der eigentliche Optimierungshebel.
+- **Wichtig:** diese Installation hat nur 14 Knoten im Control Room und 4 im Queue-Baum.
+  Martin berichtet von 200 Queues - die Messung auf diesem System ist damit **nicht**
+  repraesentativ. Fuer einen belastbaren Vergleich braucht es die Zielinstallation mit
+  dem vollen Datenbestand (oder Testdaten mit 200 Queues).
+
+### Korrektur der Messpunkte (24.12.2026)
+Der erste Plan hat die Queue-Baum-Messung an das Ende von `hx()` gehaengt (Position `end`).
+Diese Stelle wird im Normalfall nicht erreicht - die Messung blieb dadurch aus. Zusaetzlich
+fehlte der Start-Hook des Tab-Aufbaus (`Dauer=0 ms`).
+Korrektur:
+- `ctlControlRoom.OnLoad` Position `start` -> `OnLoadStart` (Start des Tab-Aufbaus),
+- `ctlControlRoom.OnLoad` Position `aftercall hz` -> `OnLoadEnd` (Ende des Tab-Aufbaus),
+- `ctlControlRoom.hx` Position `start` -> `OnQueueTreeStart`,
+- `ctlControlRoom.hz` Position `aftercall hx` -> `OnQueueTreeEnd` (Ende des Queue-Baums).
+Merkregel: bei Position `end` immer pruefen, ob die Stelle im Normalfall erreicht wird -
+lieber den Aufrufer als Messpunkt nehmen (`aftercall` auf den Aufruf).

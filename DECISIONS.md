@@ -122,3 +122,11 @@ Der Benutzername admin und das Passwort wurden gegen die LocalDB geprueft:
 BPAPassword (Salt + PBKDF2-Hash, 64000 Iterationen, Ableitung nach
 BluePrism.Common.Security.PBKDF2PasswordHasher). Der Hash stimmt mit dem Passwort aus der
 Desktop-Datei ueberein. Die Anmeldefehler waren reine Bedienfehler des Testprogramms.
+
+## 2026-12-24 - Fix 03: Messpunkte an den Aufrufer haengen, nicht ans Methodenende
+Die Queue-Baum-Messung lag an Position `end` von `hx()` - diese Stelle wird im Normalfall
+nicht erreicht, die Messung blieb aus (im Log stand nur `ControlRoom geladen: Dauer=0 ms`).
+Regel: eine Position `end` immer gegen den tatsaechlichen Codepfad pruefen. Robuster ist der
+Aufrufer als Messpunkt: `hz()` ruft `hx()` - mit `aftercall hx` sitzt der Ende-Hook direkt
+nach dem Aufruf und wird immer erreicht. Zusaetzlich fehlte der Start-Hook des Tab-Aufbaus.
+Messwerte (09:03): Control Room gesamt 1097 ms, davon Queue-Baum 24 ms.

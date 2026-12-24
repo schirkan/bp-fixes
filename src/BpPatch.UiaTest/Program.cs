@@ -246,7 +246,79 @@ namespace BpPatch.UiaTest
             bool ok = string.Equals(value, filterText, StringComparison.Ordinal);
             Write(ok ? "ERGEBNIS: OK - der Filterwert hat den Tabwechsel ueberlebt."
                       : "ERGEBNIS: FEHLER - der Filterwert ging beim Tabwechsel verloren (erwartet '" + filterText + "')");
+
+            // 7) Fix 03 messen: Control-Tab oeffnen und die ControlRoomPerf-Zeilen auswerten
+            MeasureControlRoom(main, tab);
             return ok && patched;
+        }
+
+        /// <summary>
+        /// Fix 03: den Control-Tab oeffnen und die Render-Messwerte aus dem
+        /// Patch-Log ausgeben (ControlRoomPerf.*).
+        /// </summary>
+        private static void MeasureControlRoom(AutomationElement main, AutomationElement studio)
+        {
+            var control = FindTabByName(main, new[] { "control", "steuerung", "dashboard" });
+            if (control == null)
+            {
+                var tabs = FindAllSafe(main, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TabItem));
+                Write("Control-Tab nicht gefunden. Verfuegbare Tabs: "
+                      + string.Join(", ", tabs == null ? new string[0] : tabs.Cast<AutomationElement>()
+                          .Select(x => x.Current.Name).ToArray()));
+                return;
+            }
+            Write("Control-Tab: '" + control.Current.Name + "' - oeffne (Fix 03-Messung)");
+            var sw = Stopwatch.StartNew();
+            SelectTab(control);
+            // Der Control Room baut den Baum synchron auf - warten, bis die
+            // Mess-Hooks aus dem Log gelesen werden koennen.
+            for (int i = 0; i < 30; i++)
+            {
+                Thread.Sleep(2000);
+                var lines = ReadPatchLog("ControlRoomPerf.");
+                if (lines.Count > 0) break;
+            }
+            sw.Stop();
+            Write("Control-Tab nach " + (sw.ElapsedMilliseconds / 1000.0) + " s aktiv");
+            foreach (string line in ReadPatchLog("ControlRoomPerf.")) Write("  " + line);
+            // Zurueck zum Studio, damit der Test in einem definierten Zustand endet.
+            var back = FindStudioTab(main);
+            if (back != null) { SelectTab(back); Thread.Sleep(1500); }
+        }
+
+        /// <summary>Sucht einen Tab anhand mehrerer moeglicher Namen.</summary>
+        private static AutomationElement FindTabByName(AutomationElement main, string[] names)
+        {
+            var tabs = FindAllSafe(main, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TabItem));
+            if (tabs == null) return null;
+            foreach (AutomationElement t in tabs)
+            {
+                string n = t.Current.Name ?? string.Empty;
+                foreach (string wanted in names)
+                    if (n.IndexOf(wanted, StringComparison.OrdinalIgnoreCase) >= 0) return t;
+            }
+            return null;
+        }
+
+        /// <summary>Liest die letzten Logzeilen, die den Marker enthalten.</summary>
+        private static List<string> ReadPatchLog(string marker)
+        {
+            var result = new List<string>();
+            try
+            {
+                // bp-patch.log liegt neben der Test-EXE (artifacts/patchdir).
+                string log = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bp-patch.log");
+                if (!File.Exists(log))
+                {
+                    string dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..");
+                    log = Path.GetFullPath(Path.Combine(dir, "bp-patch.log"));
+                }
+                if (!File.Exists(log)) return result;
+                foreach (string line in File.ReadAllLines(log))
+                    if (line.Contains(marker)) result.Add(line);
+            }
+            catch { }
+            return result;
         }
 
         /// <summary>Alle Top-Level-Fenster der Blue-Prism-Prozesse.</summary>

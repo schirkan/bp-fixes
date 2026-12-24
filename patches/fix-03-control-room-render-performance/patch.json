@@ -7,6 +7,17 @@
       "action": "injectHook",
       "hookAssembly": "BpPatch.Runtime",
       "hookType": "BpPatch.Runtime.Plugin.ControlRoomPerf",
+      "hookMethod": "OnLoadStart",
+      "hookArgument": "this",
+      "hookPosition": "start"
+    },
+    {
+      "targetAssembly": "AutomateUI",
+      "typeName": "AutomateUI.ctlControlRoom",
+      "methodName": "OnLoad",
+      "action": "injectHook",
+      "hookAssembly": "BpPatch.Runtime",
+      "hookType": "BpPatch.Runtime.Plugin.ControlRoomPerf",
       "hookMethod": "OnLoadEnd",
       "hookArgument": "this",
       "hookPosition": "aftercall",
@@ -26,13 +37,14 @@
     {
       "targetAssembly": "AutomateUI",
       "typeName": "AutomateUI.ctlControlRoom",
-      "methodName": "hx",
+      "methodName": "hz",
       "action": "injectHook",
       "hookAssembly": "BpPatch.Runtime",
       "hookType": "BpPatch.Runtime.Plugin.ControlRoomPerf",
       "hookMethod": "OnQueueTreeEnd",
       "hookArgument": "this",
-      "hookPosition": "end"
+      "hookPosition": "aftercall",
+      "hookAfterMethod": "hx"
     },
     {
       "targetAssembly": "AutomateUI",

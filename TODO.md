@@ -21,7 +21,10 @@
       Repaint statt 200; Mess-Hooks fuer OnLoad, Queue-Baum, RefreshView und rechte Seite.
       Plan: `patches/fix-03-control-room-render-performance/patch.json`,
       Spec: `specs/fix-03-control-room-render-performance.md`
-- [ ] **Fix 03 Messung im Studio**: Logzeilen `ControlRoomPerf.*` auswerten (Dauer/Knoten)
+- [x] **Fix 03 Messung im Studio**: `ControlRoom geladen: Dauer=1097 ms Knoten=14`,
+      `ControlRoom Queue-Baum: Dauer=24 ms Knoten=4`. Achtung: diese Installation hat nur
+      14/4 Knoten - die Messung ist gegenueber 200 Queues nicht repraesentativ
+      (Details in `specs/fix-03-control-room-render-performance.md`)
 - [ ] **Fix 03 Stufe 2**: doppelte Materialisierung und Queue-Baum-Cache (C/D) sowie
       Rechte-Cache (F) - brauchen einen anderen Mechanismus als den Hook (Rumpf von `hx()`
       nutzt obfuskierte Ressourcen-IDs). Nutzhang bei 200 Queues / 2 Gruppen: Server-Roundtrip
