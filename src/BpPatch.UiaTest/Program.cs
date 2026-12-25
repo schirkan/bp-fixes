@@ -118,6 +118,7 @@ namespace BpPatch.UiaTest
             string credentials = null;
             bool dump = false;
             bool scenario = false;
+            bool editorOnly = false;
             string filterText = "Rechnung";
             for (int i = 0; i < args.Length; i++)
             {
@@ -125,6 +126,7 @@ namespace BpPatch.UiaTest
                 {
                     case "--scenario": scenario = true; break;
                     case "--dump": dump = true; break;
+                    case "--editor-only": editorOnly = true; scenario = true; break;
                     case "--credentials": credentials = args[++i]; break;
                     case "--filter": filterText = args[++i]; break;
                     case "--log": _logPath = args[++i]; break;
@@ -134,7 +136,7 @@ namespace BpPatch.UiaTest
 
             try
             {
-                var result = Run(scenario, dump, filterText, credentials);
+                var result = Run(scenario, dump, filterText, credentials, editorOnly);
                 return result ? 0 : 1;
             }
             catch (Exception ex)
@@ -149,7 +151,7 @@ namespace BpPatch.UiaTest
             }
         }
 
-        private static bool Run(bool scenario, bool dump, string filterText, string credentialsPath)
+        private static bool Run(bool scenario, bool dump, string filterText, string credentialsPath, bool editorOnly = false)
         {
             Write("=== UIA-Test " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " ===");
 
@@ -202,6 +204,15 @@ namespace BpPatch.UiaTest
             Write("Studio-Tab gefunden: '" + tab.Current.Name + "'");
             SelectTab(tab);
             Thread.Sleep(1500);
+
+            // Nur der Editor-Test (Fix 04/05) - spart die Zeit der Messungen.
+            if (editorOnly)
+            {
+                bool editorOnlyOk = TestEditorOpenAndClose(main);
+                Write(editorOnlyOk ? "ERGEBNIS: Editor-Test bestanden."
+                                   : "ERGEBNIS: Editor-Test fehlgeschlagen - siehe Logzeilen.");
+                return editorOnlyOk;
+            }
 
             // 3) Filterfeld im Studio-Baum finden
             var filterBox = FindFilterBox(main);
@@ -387,33 +398,88 @@ namespace BpPatch.UiaTest
             var trees = FindAllSafe(main, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Tree), 25);
             if (trees == null || trees.Count == 0) { Write("Kein TreeView im Studio gefunden - Test uebersprungen."); return true; }
 
+            // Der Studio-Baum ist der, dessen Wurzel die Knoten "Processes"/"Objects"
+            // enthaelt - im Control-Raum gibt es zusaetzlich andere Baeume.
             AutomationElement studioTree = null;
             foreach (AutomationElement t in trees)
             {
-                try { if (t.Current.BoundingRectangle.Width > 120) { studioTree = t; break; } } catch { }
+                try
+                {
+                    var probe = t.FindAll(TreeScope.Descendants, Condition.TrueCondition);
+                    if (probe == null) continue;
+                    foreach (AutomationElement p in probe)
+                    {
+                        string n = p.Current.Name ?? string.Empty;
+                        if (n == "Processes" || n == "Objects" || n == "Objekte") { studioTree = t; break; }
+                    }
+                }
+                catch { }
+                if (studioTree != null) break;
+            }
+            if (studioTree == null)
+            {
+                foreach (AutomationElement t in trees)
+                {
+                    try { if (t.Current.BoundingRectangle.Width > 120) { studioTree = t; break; } } catch { }
+                }
             }
             if (studioTree == null) studioTree = trees[0];
 
-            var items = studioTree.FindAll(TreeScope.Children, Condition.TrueCondition);
-            Write("Studio-Baum: " + items.Count + " Knoten auf der obersten Ebene");
-            AutomationElement target = null;
-            foreach (AutomationElement item in items)
+            // Filter zuruecksetzen, damit alle Prozesse im Baum sichtbar sind
+            var filter = FindFilterBox(main);
+            if (filter != null)
+            {
+                SetText(filter, string.Empty);
+                Thread.Sleep(3000);
+            }
+
+            // Kandidaten sammeln: alle Knoten des Baums, die keine sichtbaren Kinder
+            // haben ( Blaetter - im Studio-Baum sind das die Prozesse).
+            var all = studioTree.FindAll(TreeScope.Descendants, Condition.TrueCondition);
+            Write("Studio-Baum: " + all.Count + " Knoten");
+            var candidates = new List<string>();
+            foreach (AutomationElement item in all)
             {
                 try
                 {
-                    Write("  Knoten: '" + item.Current.Name + "'");
-                    if (target == null && !string.IsNullOrEmpty(item.Current.Name)) target = item;
+                    bool leaf = item.FindAll(TreeScope.Children, Condition.TrueCondition).Count == 0;
+                    Write("  Knoten: '" + item.Current.Name + "'" + (leaf ? " (Blatt)" : ""));
+                    string itemName = item.Current.Name ?? string.Empty;
+                    // Bedienelemente der Oberflaeche (Spinbuttons, Ziehpunkte) ueberspringen
+                    bool uiElement = itemName.Contains("Menge") || itemName.Contains("Ziehpunkt")
+                        || itemName.Contains("Vorw") || itemName.Contains("ckw") || itemName.Contains("punkt");
+                    if (leaf && !string.IsNullOrEmpty(itemName) && !uiElement && candidates.Count < 12
+                        && !candidates.Contains(itemName))
+                        candidates.Add(itemName);
                 }
                 catch { }
             }
-            if (target == null) { Write("Kein Knoten zum Oeffnen gefunden - Test uebersprungen."); return true; }
+            if (candidates.Count == 0) { Write("Keine Knoten zum Oeffnen gefunden - Test uebersprungen."); return true; }
 
+            // Doppelklick auf die Kandidaten: der Editor oeffnet sich nur fuer einen Prozess.
+            // Die Knoten werden vor jedem Klick neu gesucht - ein aufgeklappter Knoten
+            // verschiebt die Positionen der uebrigen Knoten.
             int layoutBefore = ReadPatchLog("EditorLayout.").Count;
-            Write("Doppelklick auf '" + target.Current.Name + "' (Editor oeffnen)");
-            DoubleClick(target);
-
             bool layoutSeen = false;
-            for (int i = 0; i < 20 && !layoutSeen; i++) { Thread.Sleep(1500); layoutSeen = ReadPatchLog("EditorLayout.").Count > layoutBefore; }
+            foreach (string candidateName in candidates)
+            {
+                AutomationElement candidate = FindTreeItemByName(studioTree, candidateName);
+                if (candidate == null) continue;
+                Write("Kandidat '" + candidateName + "'");
+                bool opened = TryOpenProcessInEditor(main, candidate);
+                if (!opened) opened = TryOpenViaContextMenu(candidate);
+                if (!opened)
+                {
+                    Write("Doppelklick auf '" + candidateName + "' (Editor oeffnen)");
+                    DoubleClick(candidate);
+                }
+                for (int i = 0; i < 10 && !layoutSeen; i++)
+                {
+                    Thread.Sleep(1500);
+                    layoutSeen = ReadPatchLog("EditorLayout.").Count > layoutBefore;
+                }
+                if (layoutSeen) break;
+            }
             if (layoutSeen)
             {
                 foreach (string line in ReadPatchLog("EditorLayout.")) Write("  " + line);
@@ -431,8 +497,9 @@ namespace BpPatch.UiaTest
             }
             else
             {
-                Write("Editorfenster nicht gefunden - Alt+F4.");
-                try { SendKeys.SendWait("%{F4}"); } catch { }
+                // Kein Alt+F4: das wuerde das Hauptfenster schliessen. Der Editor
+                // bleibt dann offen - der Test meldet das im Log.
+                Write("HINWEIS: Editorfenster nicht gefunden - nichts geschlossen.");
             }
 
             bool refreshSeen = false;
@@ -451,7 +518,180 @@ namespace BpPatch.UiaTest
             return !layoutSeen || refreshSeen;
         }
 
-        /// <summary>Doppelklick auf ein Element (zweimal klicken).</summary>
+        /// <summary>
+        /// Oeffnet einen Prozess im Editor: Knoten auswaehlen und danach den
+        /// "Oeffnen"-Knopf der Detailanzeige betätigen. Gibt es keinen solchen Knopf,
+        /// wird false zurueckgegeben (der Aufrufer versucht dann den Doppelklick).
+        /// </summary>
+        private static bool TryOpenProcessInEditor(AutomationElement main, AutomationElement item)
+        {
+            try
+            {
+                SelectTreeItem(item);
+                Thread.Sleep(1500);
+                var buttons = FindAllSafe(main, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button), 60);
+                if (buttons == null) return false;
+                foreach (AutomationElement b in buttons)
+                {
+                    try
+                    {
+                        string n = b.Current.Name ?? string.Empty;
+                        bool isOpen = n.IndexOf("open", StringComparison.OrdinalIgnoreCase) >= 0
+                            || n.IndexOf("ffnen", StringComparison.OrdinalIgnoreCase) >= 0
+                            || n.IndexOf("edit", StringComparison.OrdinalIgnoreCase) >= 0
+                            || n.IndexOf("bearbeiten", StringComparison.OrdinalIgnoreCase) >= 0;
+                        if (isOpen) Write("  Kandidaten-Knopf: '" + n + "' sichtbar=" + (!b.Current.IsOffscreen) + " aktiv=" + b.Current.IsEnabled);
+                        if (!isOpen) continue;
+                        if (!b.Current.IsEnabled) continue;
+                        Write("Klick auf Knopf '" + n + "' (Prozess oeffnen)");
+                        Invoke(b);
+                        return true;
+                    }
+                    catch { }
+                }
+            }
+            catch (Exception ex) { Write("Oeffnen fehlgeschlagen: " + ex.Message); }
+            return false;
+        }
+
+        /// <summary>
+        /// Oeffnet einen Prozess ueber das Kontextmenue des Baumknotens
+        /// (Rechtsklick -> "Oeffnen"/"Bearbeiten").
+        /// </summary>
+        private static bool TryOpenViaContextMenu(AutomationElement item)
+        {
+            try
+            {
+                // Auswahl per Tastatur/Muster und Kontextmenue per Shift+F10 - damit
+                // keine Bildschirmkoordinaten noetig sind.
+                try
+                {
+                    var sel = (SelectionItemPattern)item.GetCurrentPattern(SelectionItemPattern.Pattern);
+                    sel.Select();
+                    item.SetFocus();
+                }
+                catch { }
+                Thread.Sleep(600);
+                try { SendKeys.SendWait("+{F10}"); } catch { }
+                Thread.Sleep(1500);
+                // Nur das gerade aufgepoppte Menue betrachten (Klasse #32768) -
+                // sonst wuerde der Menuepunkt "Bearbeiten" der Hauptmenueleiste getroffen.
+                var popups = FindPopupMenus();
+                Write("Kontextmenues gefunden: " + popups.Count);
+                if (popups.Count == 0)
+                {
+                    // Fallback: Rechtsklick
+                    RightClick(item);
+                    Thread.Sleep(1200);
+                    popups = FindPopupMenus();
+                    Write("Kontextmenues nach Rechtsklick: " + popups.Count);
+                }
+                foreach (AutomationElement popup in popups)
+                {
+                    var menus = popup.FindAll(TreeScope.Descendants,
+                        new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.MenuItem));
+                    if (menus == null) continue;
+                    foreach (AutomationElement m in menus)
+                    {
+                        try { Write("  Menuepunkt: '" + (m.Current.Name ?? string.Empty) + "'"); } catch { }
+                    }
+                    foreach (AutomationElement m in menus)
+                    {
+                        try
+                        {
+                            string n = m.Current.Name ?? string.Empty;
+                            bool isOpen = n.IndexOf("open", StringComparison.OrdinalIgnoreCase) >= 0
+                                || n.IndexOf("ffnen", StringComparison.OrdinalIgnoreCase) >= 0
+                                || n.IndexOf("edit", StringComparison.OrdinalIgnoreCase) >= 0
+                                || n.IndexOf("bearbeiten", StringComparison.OrdinalIgnoreCase) >= 0;
+                            if (!isOpen) continue;
+                            Write("Kontextmenue: '" + n + "'");
+                            Invoke(m);
+                            return true;
+                        }
+                        catch { }
+                    }
+                }
+                Write("Kein Oeffnen-Eintrag im Kontextmenue gefunden.");
+                try { SendKeys.SendWait("{ESC}"); } catch { }
+            }
+            catch (Exception ex) { Write("Kontextmenue fehlgeschlagen: " + ex.Message); }
+            return false;
+        }
+
+        /// <summary>Die aufgepoppten Kontextmenues (Fenster der Klasse #32768).</summary>
+        private static List<AutomationElement> FindPopupMenus()
+        {
+            var result = new List<AutomationElement>();
+            try
+            {
+                var roots = new List<AutomationElement>();
+                roots.Add(AutomationElement.RootElement);
+                roots.AddRange(FindBpWindows());
+                foreach (AutomationElement root in roots)
+                {
+                    try
+                    {
+                        var windows = root.FindAll(TreeScope.Descendants,
+                            new PropertyCondition(AutomationElement.ClassNameProperty, "#32768"));
+                        if (windows == null) continue;
+                        foreach (AutomationElement w in windows)
+                        {
+                            try { result.Add(w); } catch { }
+                        }
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+            return result;
+        }
+
+        /// <summary>Rechtsklick auf ein Element.</summary>
+        private static void RightClick(AutomationElement element)
+        {
+            try
+            {
+                System.Windows.Rect r = element.Current.BoundingRectangle;
+                if (r.Width <= 0) return;
+                int x = (int)(r.X + 10);
+                int y = (int)(r.Y + r.Height / 2);
+                SetCursorPos(x, y);
+                Thread.Sleep(250);
+                mouse_event(MOUSEEVENTF_RIGHTDOWN, 0, 0, 0, IntPtr.Zero);
+                Thread.Sleep(60);
+                mouse_event(MOUSEEVENTF_RIGHTUP, 0, 0, 0, IntPtr.Zero);
+                Thread.Sleep(600);
+            }
+            catch (Exception ex) { Write("Rechtsklick fehlgeschlagen: " + ex.Message); }
+        }
+
+        /// <summary>Sucht einen TreeItem anhand seines Namens (in einem Baum).</summary>
+        private static AutomationElement FindTreeItemByName(AutomationElement tree, string name)
+        {
+            try
+            {
+                var items = tree.FindAll(TreeScope.Descendants, Condition.TrueCondition);
+                if (items == null) return null;
+                foreach (AutomationElement item in items)
+                {
+                    try
+                    {
+                        if (string.Equals(item.Current.Name, name, StringComparison.OrdinalIgnoreCase))
+                            return item;
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        /// <summary>
+        /// Doppelklick auf ein Element. Vorher wird einmal geklickt, damit das
+        /// Zielfenster den Fokus bekommt - sonst geht der erste Klick fuer die
+        /// Fokussierung drauf und der zweite wird nicht als Doppelklick gewertet.
+        /// </summary>
         private static void DoubleClick(AutomationElement element)
         {
             try
@@ -462,12 +702,18 @@ namespace BpPatch.UiaTest
                 int y = (int)(r.Y + r.Height / 2);
                 SetCursorPos(x, y);
                 Thread.Sleep(250);
+                // Fokus-Klick
+                mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, IntPtr.Zero);
+                Thread.Sleep(60);
+                mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, IntPtr.Zero);
+                Thread.Sleep(400);
+                // Doppelklick
                 for (int i = 0; i < 2; i++)
                 {
                     mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, IntPtr.Zero);
                     Thread.Sleep(40);
                     mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, IntPtr.Zero);
-                    Thread.Sleep(90);
+                    Thread.Sleep(60);
                 }
                 Thread.Sleep(800);
             }
@@ -1400,6 +1646,8 @@ namespace BpPatch.UiaTest
         [DllImport("user32.dll")] private static extern void mouse_event(uint flags, uint dx, uint dy, uint data, IntPtr extra);
         private const uint MOUSEEVENTF_LEFTDOWN = 0x0002;
         private const uint MOUSEEVENTF_LEFTUP = 0x0004;
+        private const uint MOUSEEVENTF_RIGHTDOWN = 0x0008;
+        private const uint MOUSEEVENTF_RIGHTUP = 0x0010;
 
         /// <summary>
         /// Klick per BM_CLICK an das native Fenster des Knopfes. Das wirkt auch

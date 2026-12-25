@@ -80,6 +80,12 @@ erhalten, der sichtbare Refresh des Studio-Tabs entfaellt.
 - Laufzeit (UIA-Test, interaktive Sitzung): Editorfenster per Doppelklick im
   Studio-Baum oeffnen und wieder schliessen; erwartete Logzeile:
   `StudioRefresh.Editorfenster geschlossen - Studio-Refresh unterdrueckt (Lock-Status aktualisiert)`.
+  **Stand 25.12.2026**: Der Editor-Teil des UI-Tests ist implementiert
+  (`BpPatch.UiaTest --editor-only`), scheitert aber daran, den Process Studio
+  zu oeffnen - Doppelklick, Rechtsklick und Shift+F10 auf dem Baumknoten
+  erzeugen weder ein Kontextmenue (kein Fenster der Klasse `#32768`) noch ein
+  Editorfenster. Der Nachweis muss daher manuell erfolgen (Prozess doppelklicken,
+  Editor schliessen, Studio-Tab beobachten).
 
 ## 5. Hinweise
 

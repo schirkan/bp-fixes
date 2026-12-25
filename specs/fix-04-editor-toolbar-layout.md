@@ -393,6 +393,9 @@ Positionen unangetastet und aendert nur die Sichtbarkeit.
   Hook-Aufruf, JIT-Compile erfolgreich.
 - Laufzeit (UIA-Test, interaktive Sitzung): Editorfenster im Studio oeffnen;
   erwartete Logzeile `EditorLayout.Anordnung gesetzt: ...`.
+  **Stand 25.12.2026**: Der Editor-Teil des UI-Tests ist implementiert
+  (`BpPatch.UiaTest --editor-only`), kann den Process Studio aber nicht
+  oeffnen (siehe Fix-05-Spec) - der Nachweis erfolgt manuell.
 
 ### 9.6 Bewusst nicht umgesetzt
 

@@ -11,7 +11,9 @@ param(
   # Vergleichsmessung: BP_PATCH_BASELINE=1 laesst den Filter ueber den Originalpfad
   # laufen (ClearGroupCache + FilterByNode mit ExpandAll) - damit gibt es auf demselben
   # Baum mit demselben Filtertext einen echten Vorher/Nachher-Vergleich.
-  [switch]$Baseline
+  [switch]$Baseline,
+  # Nur der Editor-Test (Fix 04/05): kein Filter- und Control-Room-Test.
+  [switch]$EditorOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -80,6 +82,7 @@ $uia = Join-Path $patchDir 'BpPatch.UiaTest.exe'
 $cred = Join-Path $root 'context\credentials.md'
 $uiaLog = Join-Path $patchDir 'uia-test-detail.log'
 $testArgs = @('--scenario', '--filter', $Filter, '--log', $uiaLog)
+if ($EditorOnly) { $testArgs = @('--editor-only', '--log', $uiaLog) }
 if (Test-Path $cred) { $testArgs += @('--credentials', $cred) }
 Log ('UIA-Test: ' + ($testArgs -join ' '))
 $out = & $uia @testArgs 2>&1

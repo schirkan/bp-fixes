@@ -35,9 +35,16 @@
 - [x] **Zentrale Config mit Feature-Flags**: `bp-patch.config.json` neben dem Launcher (`artifacts/patchdir`, Vorlage `config/bp-patch.config.json`).
       Flags fuer Fix 01-05; Regeln mit abgeschaltetem Flag werden gar nicht erst angewendet (Originalcode bleibt).
       Spec: `specs/central-config-feature-flags.md`
-- [ ] **GUI-Nachweis Fix 04/05** (UIA-Test, interaktive Sitzung): Editorfenster im Studio oeffnen und schliessen;
-      erwartete Logzeilen `EditorLayout.Anordnung gesetzt` und `StudioRefresh.Editorfenster geschlossen`.
-      Statisch bereits geprueft (IL + JIT-Compile im Rauchtest).
+- [ ] **GUI-Nachweis Fix 04/05 (manuell durch Martin)** - der UI-Automat oeffnet in dieser Installation
+      den Process Studio nicht: Doppelklick auf den Baumknoten, Rechtsklick und Shift+F10 fuehren
+      kein Popup und kein Editorfenster auf (kein Fenster mit der Klasse #32768 gefunden, keine
+      UIA-Fensterbewegung). Der Editor-Test im UIA-Werkzeug (`--editor-only`) ist vorbereitet und
+      schlaegt automatisch an, sobald der Editor sich oeffnen laesst.
+      **Manuell in 30 Sekunden pruefbar**: Studio-Tab -> Prozess doppelklicken (Editor geht auf);
+      linke Werkzeugpalette sichtbar, Skills-Leiste rechts ausgeblendet, Toolbars in zwei Zeilen
+      (Standard+Font / Debug+Search); Editor schliessen -> der Studio-Tab bleibt unveraendert
+      (kein Neuaufbau des Baums). Erwartete Logzeilen in `artifacts/patchdir/bp-patch.log`:
+      `EditorLayout.Anordnung gesetzt: ...` und `StudioRefresh.Editorfenster geschlossen - ...`.
 - [x] **Fix 03 Stufe 1 gebaut**: Repaint-Bundelung um den Queue-Baumaufbau (`hx()`) - ein
       Repaint statt 200; Mess-Hooks fuer OnLoad, Queue-Baum, RefreshView und rechte Seite.
       Plan: `patches/fix-03-control-room-render-performance/patch.json`,

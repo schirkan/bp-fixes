@@ -54,6 +54,10 @@ eigenen Launcher bzw. eine Shadow-Anwendungsbasis.
   Vorlage `config/bp-patch.config.json`). Flags fuer Fix 01-05; abgeschaltete Fixes werden gar nicht erst gepatcht
   (Originalcode bleibt) und die Hooks pruefen das Flag zusaetzlich zur Laufzeit.
   Spec: `specs/central-config-feature-flags.md`
+- **GUI-Nachweis Fix 04/05 steht aus**: der UI-Automat kann den Process Studio in dieser
+  Installation nicht oeffnen (kein Kontextmenue, kein Editorfenster) - der Nachweis erfolgt manuell
+  (Prozess doppelklicken, Editor schliessen, Studio-Tab beobachten). Der Test ist vorbereitet:
+  `BpPatch.UiaTest.exe --editor-only` bzw. `scripts/run-uia-test.ps1 -EditorOnly`.
 - Offen: belastbarer Fix-01-Messvergleich (Testfilter muss Knoten treffen), Fix 03 Messung,
   Zielsysteme, Deployment-Skript, GUI-Nachweis fuer Fix 04/05
 
