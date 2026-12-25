@@ -1,0 +1,91 @@
+# Fix 05: Schliessen des Editorfensters ohne Refresh des Studio-Tabs
+
+Analysedatum / Umsetzungsdatum: 25.12.2026
+Ziel: Blue Prism Enterprise 7.5.1 (Build 7.5.1.18099)
+
+## 1. Verhalten
+
+Beim Schliessen eines Prozess-/Objekt-Editors (MDI-Kind `frmProcess`) im Studio
+wird der **Studio-Tab des Hauptfensters neu aufgebaut**: der Gruppenbaum wird
+geleert und neu materialisiert und die Studio-Ansicht des Hauptfensters wird
+aktualisiert. Der Benutzer sieht das als "Refresh" des Studio-Tabs.
+
+Ursache liegt in `ctlDevelopView` (Datei
+`src/decompiled/AutomateUI/AutomateUI/ctlDevelopView.cs`), nicht in Fix 03:
+Fix 03 betrifft `ctlControlRoom`/`ctlWorkQueueManagement` (Control Room), der
+Refresh-Pfad dieser Aenderung liegt im Studio.
+
+## 2. Der Codepfad
+
+```
+ox(frmProcess a)            // Abonnement (Z. 819-826)
+    a.Saved      += pc;      // ProcessEventArgs
+    a.FormClosed += pd;      // FormClosedEventArgs
+
+pd(object a, FormClosedEventArgs b)          // Z. 960-988
+    -> Lock-Status des Process-Knotens aktualisieren
+       (gtGroups.GetNodeFor(pid)?.Tag is ProcessBackedGroupMember -> UpdateLockStatus())
+    -> (wenn nicht disposed) pb()
+
+pb()                                         // Z. 933-946  <-- der Reload
+    selectedMember = gtGroups.SelectedMember;
+    pa();                                      // Z. 915-931: Baum leeren + neu materialisieren
+                                                //   (qa/qb: Prozess- und Objektbaum)
+    gtGroups.ClearGroupCache();
+    Auswahl wiederherstellen
+    ls.RefreshView();                          // IRefreshable -> Studio-Ansicht des Hauptfensters
+
+pc(object a, ProcessEventArgs b)              // Z. 948-958: "Saved"-Ereignis -> pb()
+```
+
+`pb()` wird **ausschliesslich** aus `pc` (Speichern) und `pd` (Schliessen)
+gerufen (belegt: keine weiteren Aufrufer im File). Damit ist `pd` der richtige
+Eingriffspunkt: nur der Pfad "Schliessen" wird geaendert, der Pfad "Speichern"
+bleibt unveraendert.
+
+## 3. Umsetzung
+
+Regel (Patch-Plan):
+
+```json
+{
+  "targetAssembly": "AutomateUI",
+  "typeName": "AutomateUI.ctlDevelopView",
+  "methodName": "pd",
+  "action": "replaceBodyWithThis",
+  "hookType": "BpPatch.Runtime.Plugin.StudioRefreshHooks",
+  "hookMethod": "OnEditorFormClosed",
+  "feature": "fix05NoStudioRefreshOnEditorClose"
+}
+```
+
+Der Hook `StudioRefreshHooks.OnEditorFormClosed(object ctlDevelopView, object sender,
+FormClosedEventArgs args)`:
+
+1. Ist `sender` kein `frmProcess`, passiert nichts (wie im Original).
+2. Ist das Feature-Flag `fix05NoStudioRefreshOnEditorClose` aus, wird das
+   Originalverhalten nachgeahmt (privates `pb()` per Reflection aufrufen) -
+   im Normalfall ist die Regel dann gar nicht erst angewendet.
+3. Sonst: **Lock-Status des Process-Knotens aktualisieren** (Reflection:
+   `gtGroups` -> `GetNodeFor(Guid)` -> `TreeNode.Tag` -> `UpdateLockStatus()`)
+   und **keinen** Reload ausloesen.
+
+Damit bleibt die fachlich noetige Aktion (Schloss-Symbol im Baum aktualisieren)
+erhalten, der sichtbare Refresh des Studio-Tabs entfaellt.
+
+## 4. Verifikation
+
+- Statisch: `BpPatch.Test --smoke` - IL von `ctlDevelopView.pd` enthaelt den
+  Hook-Aufruf, JIT-Compile erfolgreich (kein ungueltiges IL).
+- Laufzeit (UIA-Test, interaktive Sitzung): Editorfenster per Doppelklick im
+  Studio-Baum oeffnen und wieder schliessen; erwartete Logzeile:
+  `StudioRefresh.Editorfenster geschlossen - Studio-Refresh unterdrueckt (Lock-Status aktualisiert)`.
+
+## 5. Hinweise
+
+- Der Fix aendert nur das Verhalten beim **Schliessen**. Nach dem **Speichern**
+  (`pc`) laeuft der Reload weiterhin - das ist gewollt, weil dann die
+  Prozessliste tatsaechlich neu materialisiert werden muss.
+- Der Hook arbeitet mit Reflection auf die BP-Typen. Faellt die Lock-Status-
+  Aktualisierung aus (z. B. weil ein BP-Update die Feldnamen aendert), wird das
+  protokolliert - der Studio-Refresh bleibt trotzdem aus.

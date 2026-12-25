@@ -82,6 +82,22 @@ namespace BpLauncher
                 return 3;
             }
 
+            // Die zentrale Config liegt neben dem Launcher (bzw. im Patch-Verzeichnis) und
+            // steuert die Feature-Flags aller Fixes. Die Umgebungsvariable sorgt dafuer,
+            // dass auch die Hooks in der AppDomain dieselbe Datei lesen.
+            var configPath = FindConfig(patchDir);
+            if (configPath != null)
+            {
+                Environment.SetEnvironmentVariable(BpPatchConfig.EnvVar, configPath);
+                Log("Zentrale Config: " + configPath);
+                Console.WriteLine("Zentrale Config: " + configPath);
+            }
+            else
+            {
+                Log("Keine zentrale Config gefunden - es gelten die Standardwerte (alle Fixes aktiv)");
+                Console.WriteLine("Keine zentrale Config gefunden - Standardwerte (alle Fixes aktiv)");
+            }
+
             var logPath = Path.Combine(patchDir, "bp-patch.log");
             // Die Hooks laufen in der AppDomain (Basis = Shadow-Verzeichnis). Ohne diese
             // Umgebungsvariable schreiben sie in eine andere Datei als der Launcher.
@@ -102,6 +118,13 @@ namespace BpLauncher
             // muessen im Shadow liegen: die gepatchte AutomateUI.dll bindet den Hook-Typ
             // im Load-Kontext. Liegt die Runtime nur ausserhalb, schlaegt das Binding fehl
             // ("Der Typ ... konnte nicht geladen werden").
+            // Die Config wird zusaetzlich in den Shadow gelegt - dann findet sie die
+            // AppDomain auch ohne Umgebungsvariable.
+            if (configPath != null)
+            {
+                try { File.Copy(configPath, Path.Combine(shadowDir, BpPatchConfig.FileName), true); Log("Launcher: Config in Shadow kopiert"); }
+                catch (Exception ex) { Log("Launcher: Config nicht kopierbar: " + ex.Message); }
+            }
             foreach (var helper in new[] { "dnlib.dll", "BpPatch.Runtime.dll" })
             {
                 var src = Path.Combine(patchDir, helper);
@@ -137,6 +160,30 @@ namespace BpLauncher
             Log("Launcher: Bootstrapper geladen");
             bootstrapper.Run(bpDir, patchDir, plan, logPath, entry, rest.ToArray(), shadowDir);
             return 0;
+        }
+
+        /// <summary>
+        /// Sucht die zentrale Config: bevorzugt im Patch-Verzeichnis, sonst neben dem
+        /// Launcher (AppDomain-Basis). Ohne Datei gelten die Standardwerte.
+        /// </summary>
+        private static string FindConfig(string patchDir)
+        {
+            try
+            {
+                if (!string.IsNullOrEmpty(patchDir))
+                {
+                    var candidate = Path.Combine(patchDir, BpPatchConfig.FileName);
+                    if (File.Exists(candidate)) return candidate;
+                }
+                var baseDir = AppDomain.CurrentDomain.BaseDirectory;
+                if (!string.IsNullOrEmpty(baseDir))
+                {
+                    var candidate = Path.Combine(baseDir, BpPatchConfig.FileName);
+                    if (File.Exists(candidate)) return candidate;
+                }
+            }
+            catch { }
+            return null;
         }
 
         private static string DetectBpDir()

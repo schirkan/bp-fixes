@@ -312,3 +312,93 @@ wahrscheinlichste Ursache.
   uebernehmen. Damit waere die Anordnung auch nach einem Wechsel der
   Bildschirmaufloesung stabil, und die Breite der Zeile Debug+Search (1075 px)
   wuerde als Umbruch behandelt, statt als "durcheinander".
+
+
+## 9. Umsetzung (Fix 04): neue Initialisierung der Editor-Toolbars
+
+Umsetzungsdatum: 25.12.2026
+
+### 9.1 Vorgaben von Martin
+
+- Die **linke Toolbar** (`toolstripTools`) macht nie Probleme und soll **immer
+  sichtbar** sein.
+- Die **rechte Leiste** `SkillsToolbarPanel` braucht keiner und soll **initial
+  immer ausgeblendet** werden.
+- Die **neue Initialisierung** soll ihre Default-Werte aus einer **Config-Datei
+  neben dem Script** beziehen.
+
+### 9.2 Eingriffspunkt
+
+`frmProcess.OnShown`:
+
+```csharp
+protected override void OnShown(EventArgs e)
+{
+    base.OnShown(e);
+    UpdateToolStripPositioning();   // <- Restore der gespeicherten Positionen (falls aktiv)
+}
+```
+
+Der Hook laeuft per `injectHook` **nach** `UpdateToolStripPositioning()`
+(Position `aftercall`). Damit gewinnen die Vorgaben aus der Config gegenueber
+gespeicherten Positionen - die "neue Initialisierung" ist damit auch dann
+stabil, wenn jemand die Blue-Prism-Option "Remember tool positions" aktiviert
+hat.
+
+### 9.3 Regel
+
+```json
+{
+  "targetAssembly": "AutomateUI",
+  "typeName": "AutomateUI.frmProcess",
+  "methodName": "OnShown",
+  "action": "injectHook",
+  "hookType": "BpPatch.Runtime.Plugin.EditorToolbarLayout",
+  "hookMethod": "ApplyLayout",
+  "hookArgument": "this",
+  "hookPosition": "aftercall",
+  "hookAfterMethod": "UpdateToolStripPositioning",
+  "feature": "fix04EditorToolbarLayout"
+}
+```
+
+### 9.4 Der Hook `EditorToolbarLayout.ApplyLayout(object form)`
+
+Schritt 1 - **linke Werkzeugpalette immer sichtbar**:
+`toolstripTools` wird in das `LeftToolStripPanel` gehaengt (falls nicht schon
+dort), aus `mHiddenToolStrips` entfernt (dort wird sie in den Modi Preview,
+Debug und AdHoc ausgeblendet) und `Visible = true` gesetzt. Der Menuepunkt
+"Tools > Tools" wird passend gesetzt.
+
+Schritt 2 - **Skills-Leiste initial ausgeblendet**:
+`SkillToolbarVisiblityToolStripMenuItem.Checked` wird auf `false` gesetzt (das
+loest das `CheckedChanged`-Ereignis aus, das `SkillsToolbarPanel.Visible` setzt)
+und `SkillsToolbarPanel.Visible` wird zusaetzlich direkt gesetzt. Die Leiste
+kann damit weiterhin manuell eingeblendet werden - nur der Ausgangszustand
+aendert sich.
+
+Schritt 3 - **obere Toolbars**:
+Positionen gemaess `editorToolbars.rows` aus der zentralen Config (Default:
+Standard+Font in Zeile 1 (y=44), Debug+Search in Zeile 2 (y=74), x wie in den
+Designer-Resources), Sichtbarkeit gemaess `standardVisible`/`fontVisible`/
+`debugVisible`/`searchVisible`.
+
+Alle Werte kommen aus `bp-patch.config.json` (siehe
+`specs/central-config-feature-flags.md`); `applyLayout: false` laesst die
+Positionen unangetastet und aendert nur die Sichtbarkeit.
+
+### 9.5 Verifikation
+
+- Statisch: `BpPatch.Test --smoke` - IL von `frmProcess.OnShown` enthaelt den
+  Hook-Aufruf, JIT-Compile erfolgreich.
+- Laufzeit (UIA-Test, interaktive Sitzung): Editorfenster im Studio oeffnen;
+  erwartete Logzeile `EditorLayout.Anordnung gesetzt: ...`.
+
+### 9.6 Bewusst nicht umgesetzt
+
+- Die von Blue Prism angebotene Toolbar-Persistenz (`BPAToolPosition`) bleibt
+  unberuehrt - die neuen Defaults sind bewusst "sessionweise" und schlagen
+  gespeicherte Positionen.
+- `mToolStrips` (Persistenz der vier Top-Toolbars) bleibt unveraendert; die
+  Werkzeugpalette und die Skills-Leiste sind von der Blue-Prism-Persistenz
+  ohnehin nicht erfasst (Befund F8 aus der Analyse).

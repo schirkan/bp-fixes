@@ -1,0 +1,26 @@
+{
+  "_comment": "Zentrale Konfiguration aller BP-Fixes. Datei liegt neben dem Launcher (BpLauncher.exe). Wird vom Launcher (Feature-Flags beim Patchen) und von den Laufzeit-Hooks gelesen. Nicht angegebene Werte = Standard.",
+
+  "features": {
+    "fix01StudioFilterPerformance": true,
+    "fix02StudioFilterMemory": true,
+    "fix03ControlRoomRenderPerformance": true,
+    "fix04EditorToolbarLayout": true,
+    "fix05NoStudioRefreshOnEditorClose": true
+  },
+
+  "editorToolbars": {
+    "_comment": "Fix 04: neue Initialisierung der Editor-Toolbars beim Oeffnen des Editorfensters.",
+    "applyLayout": true,
+    "toolsToolboxVisible": true,
+    "skillsToolbarVisible": false,
+    "standardVisible": true,
+    "fontVisible": true,
+    "debugVisible": true,
+    "searchVisible": true,
+    "rows": [
+      { "y": 44, "toolbars": [ { "name": "standard", "x": 4 }, { "name": "font", "x": 364 } ] },
+      { "y": 74, "toolbars": [ { "name": "debug", "x": 4 }, { "name": "search", "x": 533 } ] }
+    ]
+  }
+}

@@ -268,6 +268,7 @@ namespace BpPatch.Test
             var developViewType = patched.GetType("AutomateUI.ctlDevelopView", true);
             var controlRoomType = patched.GetType("AutomateUI.ctlControlRoom", true);
             var workQueueType = patched.GetType("AutomateUI.ctlWorkQueueManagement", true);
+            var processType = patched.GetType("AutomateUI.frmProcess", true);
             foreach (var entry in new[]
             {
                 new { Type = groupTreeControl, Name = "aql" },
@@ -278,6 +279,10 @@ namespace BpPatch.Test
                 new { Type = controlRoomType, Name = "hx" },
                 new { Type = controlRoomType, Name = "RefreshView" },
                 new { Type = workQueueType, Name = "RefreshView" },
+                // Fix 04: neue Initialisierung der Editor-Toolbars
+                new { Type = processType, Name = "OnShown" },
+                // Fix 05: Schliessen des Editorfensters ohne Studio-Refresh
+                new { Type = developViewType, Name = "pd" },
             })
             {
                 var name = entry.Name;

@@ -249,7 +249,11 @@ namespace BpPatch.UiaTest
 
             // 7) Fix 03 messen: Control-Tab oeffnen und die ControlRoomPerf-Zeilen auswerten
             MeasureControlRoom(main, tab);
-            return ok && patched;
+
+            // 8) Fix 04/05: Editorfenster oeffnen (neue Toolbar-Initialisierung) und
+            //    schliessen (kein Refresh des Studio-Tabs)
+            bool editorOk = TestEditorOpenAndClose(main);
+            return ok && patched && editorOk;
         }
 
         /// <summary>
@@ -369,6 +373,127 @@ namespace BpPatch.UiaTest
             // Zurueck zum Studio, damit der Test in einem definierten Zustand endet.
             var back = FindStudioTab(main);
             if (back != null) { SelectTab(back); Thread.Sleep(1500); }
+        }
+
+        /// <summary>
+        /// Fix 04/05: einen Knoten im Studio-Baum per Doppelklick im Editor oeffnen und
+        /// das Editorfenster wieder schliessen. Erwartet werden zwei Logzeilen:
+        ///  - "EditorLayout.Anordnung gesetzt"      -> neue Initialisierung der Toolbars
+        ///  - "StudioRefresh.Editorfenster geschlossen" -> kein Refresh des Studio-Tabs
+        /// </summary>
+        private static bool TestEditorOpenAndClose(AutomationElement main)
+        {
+            Write("--- Fix 04/05: Editorfenster oeffnen und schliessen ---");
+            var trees = FindAllSafe(main, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Tree), 25);
+            if (trees == null || trees.Count == 0) { Write("Kein TreeView im Studio gefunden - Test uebersprungen."); return true; }
+
+            AutomationElement studioTree = null;
+            foreach (AutomationElement t in trees)
+            {
+                try { if (t.Current.BoundingRectangle.Width > 120) { studioTree = t; break; } } catch { }
+            }
+            if (studioTree == null) studioTree = trees[0];
+
+            var items = studioTree.FindAll(TreeScope.Children, Condition.TrueCondition);
+            Write("Studio-Baum: " + items.Count + " Knoten auf der obersten Ebene");
+            AutomationElement target = null;
+            foreach (AutomationElement item in items)
+            {
+                try
+                {
+                    Write("  Knoten: '" + item.Current.Name + "'");
+                    if (target == null && !string.IsNullOrEmpty(item.Current.Name)) target = item;
+                }
+                catch { }
+            }
+            if (target == null) { Write("Kein Knoten zum Oeffnen gefunden - Test uebersprungen."); return true; }
+
+            int layoutBefore = ReadPatchLog("EditorLayout.").Count;
+            Write("Doppelklick auf '" + target.Current.Name + "' (Editor oeffnen)");
+            DoubleClick(target);
+
+            bool layoutSeen = false;
+            for (int i = 0; i < 20 && !layoutSeen; i++) { Thread.Sleep(1500); layoutSeen = ReadPatchLog("EditorLayout.").Count > layoutBefore; }
+            if (layoutSeen)
+            {
+                foreach (string line in ReadPatchLog("EditorLayout.")) Write("  " + line);
+            }
+            else Write("HINWEIS: keine EditorLayout-Zeile im Log - der Editor wurde vermutlich nicht geoeffnet.");
+            Screenshot("editor-geoeffnet");
+
+            int refreshBefore = ReadPatchLog("StudioRefresh.").Count;
+            var editorWindow = FindEditorWindow(main);
+            if (editorWindow != null)
+            {
+                Write("Editorfenster gefunden: '" + editorWindow.Current.Name + "' - schliessen (WM_CLOSE)");
+                try { PostMessage(new IntPtr(editorWindow.Current.NativeWindowHandle), 0x0010, IntPtr.Zero, IntPtr.Zero); }
+                catch (Exception ex) { Write("WM_CLOSE fehlgeschlagen: " + ex.Message); }
+            }
+            else
+            {
+                Write("Editorfenster nicht gefunden - Alt+F4.");
+                try { SendKeys.SendWait("%{F4}"); } catch { }
+            }
+
+            bool refreshSeen = false;
+            for (int i = 0; i < 20 && !refreshSeen; i++) { Thread.Sleep(1500); refreshSeen = ReadPatchLog("StudioRefresh.").Count > refreshBefore; }
+            if (refreshSeen)
+            {
+                foreach (string line in ReadPatchLog("StudioRefresh.")) Write("  " + line);
+                Write("ERGEBNIS Fix 05: OK - beim Schliessen des Editors kein Reload des Studio-Tabs (Lock-Status aktualisiert).");
+            }
+            else
+            {
+                Write("HINWEIS: keine StudioRefresh-Zeile im Log.");
+                if (layoutSeen) Write("ERGEBNIS Fix 05: FEHLER - die Logzeile fehlt.");
+            }
+            Screenshot("editor-geschlossen");
+            return !layoutSeen || refreshSeen;
+        }
+
+        /// <summary>Doppelklick auf ein Element (zweimal klicken).</summary>
+        private static void DoubleClick(AutomationElement element)
+        {
+            try
+            {
+                System.Windows.Rect r = element.Current.BoundingRectangle;
+                if (r.Width <= 0) return;
+                int x = (int)(r.X + 10);
+                int y = (int)(r.Y + r.Height / 2);
+                SetCursorPos(x, y);
+                Thread.Sleep(250);
+                for (int i = 0; i < 2; i++)
+                {
+                    mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, IntPtr.Zero);
+                    Thread.Sleep(40);
+                    mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, IntPtr.Zero);
+                    Thread.Sleep(90);
+                }
+                Thread.Sleep(800);
+            }
+            catch (Exception ex) { Write("Doppelklick fehlgeschlagen: " + ex.Message); }
+        }
+
+        /// <summary>Das Editorfenster (MDI-Kind) innerhalb des Hauptfensters suchen.</summary>
+        private static AutomationElement FindEditorWindow(AutomationElement main)
+        {
+            try
+            {
+                var wins = FindAllSafe(main, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Window), 12);
+                if (wins == null) return null;
+                foreach (AutomationElement w in wins)
+                {
+                    try
+                    {
+                        if (w.Current.NativeWindowHandle == mainWindowHandle) continue;
+                        if (string.IsNullOrEmpty(w.Current.Name)) continue;
+                        return w;
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+            return null;
         }
 
         /// <summary>

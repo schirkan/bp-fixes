@@ -22,8 +22,22 @@
       Prefs `studio.tools.save-positions`/`lock-positions`) aber per Default AUS, dazu sechs
       Befunde als Ursachen fuer 'durcheinander'/'ausgeblendet'.
       Spec: `specs/fix-04-editor-toolbar-layout.md`
-- [ ] **Fix 04 umsetzen** (Kandidatenliste nach 2. Analyse-Runde: F1, F2, F3, F4, F6, F8, F9): F1 (save-positions aktivieren), F2 (Reset-Eintrag), F3 (Speichern auch
-      im nicht-editierbaren Modus), F4 (Restore absichern), F6 (visible nicht dauerhaft speichern)
+- [x] **Fix 04 umgesetzt**: neue Initialisierung der Editor-Toolbars in `frmProcess.OnShown` (nach `UpdateToolStripPositioning()`).
+      Linke Werkzeugpalette (`toolstripTools`) immer sichtbar (auch in Preview/Debug/AdHoc, wo sie in `mHiddenToolStrips` landet),
+      `SkillsToolbarPanel` initial ausgeblendet, Positionen und Sichtbarkeit der oberen Toolbars aus der zentralen Config.
+      Hook: `EditorToolbarLayout.ApplyLayout`, Regel in `patches/combined/patch.json` (Feature `fix04EditorToolbarLayout`).
+      Spec: `specs/fix-04-editor-toolbar-layout.md` (Abschnitt 9)
+- [x] **Fix 05 umgesetzt**: Schliessen des Editorfensters loest keinen Reload des Studio-Tabs mehr aus.
+      Eingriff in `ctlDevelopView.pd` (`replaceBodyWithThis`): Lock-Status des Process-Knotens wird weiterhin aktualisiert,
+      der Reload (`pb()` -> `pa()` -> Baum neu materialisieren + `ls.RefreshView()`) entfaellt.
+      Hook: `StudioRefreshHooks.OnEditorFormClosed`, Feature `fix05NoStudioRefreshOnEditorClose`.
+      Spec: `specs/fix-05-editor-close-studio-refresh.md`
+- [x] **Zentrale Config mit Feature-Flags**: `bp-patch.config.json` neben dem Launcher (`artifacts/patchdir`, Vorlage `config/bp-patch.config.json`).
+      Flags fuer Fix 01-05; Regeln mit abgeschaltetem Flag werden gar nicht erst angewendet (Originalcode bleibt).
+      Spec: `specs/central-config-feature-flags.md`
+- [ ] **GUI-Nachweis Fix 04/05** (UIA-Test, interaktive Sitzung): Editorfenster im Studio oeffnen und schliessen;
+      erwartete Logzeilen `EditorLayout.Anordnung gesetzt` und `StudioRefresh.Editorfenster geschlossen`.
+      Statisch bereits geprueft (IL + JIT-Compile im Rauchtest).
 - [x] **Fix 03 Stufe 1 gebaut**: Repaint-Bundelung um den Queue-Baumaufbau (`hx()`) - ein
       Repaint statt 200; Mess-Hooks fuer OnLoad, Queue-Baum, RefreshView und rechte Seite.
       Plan: `patches/fix-03-control-room-render-performance/patch.json`,
@@ -64,3 +78,4 @@
 - [ ] Zielsystem(e) festlegen (BP-Version, Pfade, Benutzerrechte, Startweg)
 - [ ] Apply-/Restore-Skript fuer das Zielsystem (`scripts/deploy-target.ps1` ist vorbereitet)
 - [ ] Optional: Variante D (Out-of-Process-Extension via JavaScriptInvoker/DotNetGateway) als Alternative evaluieren
+- [ ] Feature-Flags der zentralen Config einmal im echten Lauf durchspielen (Fix 04/05 aus -> Originalverhalten)

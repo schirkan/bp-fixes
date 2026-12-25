@@ -43,8 +43,19 @@ eigenen Launcher bzw. eine Shadow-Anwendungsbasis.
 - **Automatisierter GUI-Test**: `src/BpPatch.UiaTest` + `scripts/run-uia-test.ps1` (Anmeldung, Studio-Tab,
   Filter setzen, Tabwechsel, Pruefung) - laeuft ueber `scripts/run-in-interactive-session.ps1`
   in der interaktiven Sitzung (der Gateway laeuft in Session 0 und sieht den Desktop nicht).
+- **Fix 04 umgesetzt** (neue Initialisierung der Editor-Toolbars): Hook in `frmProcess.OnShown` nach
+  `UpdateToolStripPositioning()` - linke Werkzeugpalette immer sichtbar, `SkillsToolbarPanel` initial ausgeblendet,
+  Positionen/Sichtbarkeit der oberen Toolbars aus der zentralen Config.
+  Spec: `specs/fix-04-editor-toolbar-layout.md` (Abschnitt 9), Plan: `patches/fix-04-editor-toolbar-layout/patch.json`
+- **Fix 05 umgesetzt** (Schliessen des Editors ohne Refresh des Studio-Tabs): Rumpf von
+  `ctlDevelopView.pd` ersetzt - Lock-Status des Knotens wird weiterhin aktualisiert, der Reload entfaellt.
+  Spec: `specs/fix-05-editor-close-studio-refresh.md`, Plan: `patches/fix-05-editor-close-studio-refresh/patch.json`
+- **Zentrale Config mit Feature-Flags**: `bp-patch.config.json` neben dem Launcher (`artifacts/patchdir`,
+  Vorlage `config/bp-patch.config.json`). Flags fuer Fix 01-05; abgeschaltete Fixes werden gar nicht erst gepatcht
+  (Originalcode bleibt) und die Hooks pruefen das Flag zusaetzlich zur Laufzeit.
+  Spec: `specs/central-config-feature-flags.md`
 - Offen: belastbarer Fix-01-Messvergleich (Testfilter muss Knoten treffen), Fix 03 Messung,
-  Zielsysteme, Deployment-Skript
+  Zielsysteme, Deployment-Skript, GUI-Nachweis fuer Fix 04/05
 
 ## Git
 - **Repo-Typ:** lokal ohne GitHub
@@ -65,6 +76,11 @@ eigenen Launcher bzw. eine Shadow-Anwendungsbasis.
 - `specs/runtime-extension-mechanism.md` - **Kernspec**: Mechanismus, verworfene Alternativen, Nachweis, Deployment
 - `specs/fix-01-studio-treeview-filter-performance.md` - Analyse: Ursachen + Massnahmenliste (Fix 01)
 - `specs/fix-02-studio-tree-filter-persistenz.md` - Analyse: Persistenzoptionen + Fallstricke (Fix 02)
+- `specs/fix-03-control-room-render-performance.md` - Control Room: Messpunkte, Stufe 1/2 (Fix 03)
+- `specs/fix-04-editor-toolbar-layout.md` - Analyse (Abschnitte 1-8) + Umsetzung (Abschnitt 9) der Editor-Toolbars (Fix 04)
+- `specs/fix-05-editor-close-studio-refresh.md` - Analyse und Umsetzung "Schliessen ohne Studio-Refresh" (Fix 05)
+- `specs/central-config-feature-flags.md` - zentrale Config mit Feature-Flags fuer alle Fixes
+- `config/bp-patch.config.json` - Vorlage der zentralen Config (wird beim Build nach `artifacts/patchdir` kopiert)
 - `src/BpPatch.Runtime` - Patch-Engine, Resolver, Shadow-Bauer, Bootstrapper
 - `src/BpLauncher` - Launcher (startet BP in AppDomain mit Shadow-Basis)
 - `src/BpPatch.Demo` - Nachweis-Harness

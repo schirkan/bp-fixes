@@ -18,6 +18,13 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 
+# Zentrale Config (Feature-Flags) bereitstellen - vorhandene Datei bleibt unveraendert.
+$cfgTemplate = Join-Path $root "config\bp-patch.config.json"
+$cfgTarget = Join-Path $PatchDir "bp-patch.config.json"
+if (Test-Path $cfgTemplate) {
+  if (-not (Test-Path $cfgTarget)) { Copy-Item $cfgTemplate $cfgTarget -Force }
+}
+
 $plan = Join-Path $root "patches\combined\patch.json"
 $planTarget = Join-Path $PatchDir "patch.json"
 Copy-Item $plan $planTarget -Force

@@ -22,6 +22,12 @@ namespace BpPatch.Runtime
         [DataMember(Name = "hookPosition")] public string HookPosition { get; set; }
         /// <summary>Methodenname, deren Aufruf als Einfuegepunkt dient (Position "aftercall").</summary>
         [DataMember(Name = "hookAfterMethod")] public string HookAfterMethod { get; set; }
+        /// <summary>
+        /// Feature-Flag, das diese Regel steuert (siehe BpPatchConfig). Ist das Flag in
+        /// der zentralen Config deaktiviert, wird die Regel nicht angewendet - dann bleibt
+        /// der Originalcode der Blue-Prism-Installation erhalten.
+        /// </summary>
+        [DataMember(Name = "feature", EmitDefaultValue = false)] public string Feature { get; set; }
     }
 
     [DataContract]

@@ -16,5 +16,18 @@ foreach ($proj in "BpPatch.Runtime","BpPatch.Demo","BpPatch.Inspect","BpPatch.Te
   Copy-Item (Join-Path $bin "*.exe") $out -Force
 }
 
+# Zentrale Config (Feature-Flags aller Fixes) ins Deployment legen.
+# Existiert dort bereits eine Datei, bleibt sie unveraendert - eigene Werte bleiben erhalten.
+$cfgTemplate = Join-Path $root "config\bp-patch.config.json"
+$cfgTarget = Join-Path $out "bp-patch.config.json"
+if (Test-Path $cfgTemplate) {
+  if (Test-Path $cfgTarget) {
+    Write-Host "Config $cfgTarget existiert bereits - unveraendert gelassen"
+  } else {
+    Copy-Item $cfgTemplate $cfgTarget -Force
+    Write-Host "Config kopiert: $cfgTarget"
+  }
+}
+
 Write-Host "Deployment-Ordner: $out"
 Get-ChildItem $out | Select-Object Name,Length | Format-Table -AutoSize | Out-Host

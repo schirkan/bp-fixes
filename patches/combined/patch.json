@@ -7,7 +7,8 @@
       "action": "replaceBodyWithThis",
       "hookAssembly": "BpPatch.Runtime",
       "hookType": "BpPatch.Runtime.Plugin.StudioFilterPerf",
-      "hookMethod": "OnFilterRequested"
+      "hookMethod": "OnFilterRequested",
+      "feature": "fix01StudioFilterPerformance"
     },
     {
       "targetAssembly": "AutomateUI",
@@ -18,7 +19,8 @@
       "hookType": "BpPatch.Runtime.Plugin.StudioFilterHooks",
       "hookMethod": "CaptureFilterText",
       "hookArgument": "param2",
-      "hookPosition": "start"
+      "hookPosition": "start",
+      "feature": "fix02StudioFilterMemory"
     },
     {
       "targetAssembly": "AutomateUI",
@@ -29,7 +31,8 @@
       "hookType": "BpPatch.Runtime.Plugin.StudioFilterHooks",
       "hookMethod": "ClearFilterText",
       "hookArgument": "none",
-      "hookPosition": "start"
+      "hookPosition": "start",
+      "feature": "fix02StudioFilterMemory"
     },
     {
       "targetAssembly": "AutomateUI",
@@ -41,7 +44,8 @@
       "hookMethod": "RestoreFilterText",
       "hookArgument": "this",
       "hookPosition": "aftercall",
-      "hookAfterMethod": "qb"
+      "hookAfterMethod": "qb",
+      "feature": "fix02StudioFilterMemory"
     },
     {
       "targetAssembly": "AutomateControls",
@@ -52,7 +56,8 @@
       "hookType": "BpPatch.Runtime.Plugin.StudioFilterHooks",
       "hookMethod": "CaptureFilterTextFromControl",
       "hookArgument": "this",
-      "hookPosition": "start"
+      "hookPosition": "start",
+      "feature": "fix02StudioFilterMemory"
     },
     {
       "targetAssembly": "AutomateUI",
@@ -63,7 +68,8 @@
       "hookType": "BpPatch.Runtime.Plugin.ControlRoomPerf",
       "hookMethod": "OnLoadStart",
       "hookArgument": "this",
-      "hookPosition": "start"
+      "hookPosition": "start",
+      "feature": "fix03ControlRoomRenderPerformance"
     },
     {
       "targetAssembly": "AutomateUI",
@@ -75,7 +81,8 @@
       "hookMethod": "OnLoadEnd",
       "hookArgument": "this",
       "hookPosition": "aftercall",
-      "hookAfterMethod": "hz"
+      "hookAfterMethod": "hz",
+      "feature": "fix03ControlRoomRenderPerformance"
     },
     {
       "targetAssembly": "AutomateUI",
@@ -86,7 +93,8 @@
       "hookType": "BpPatch.Runtime.Plugin.ControlRoomPerf",
       "hookMethod": "OnQueueTreeStart",
       "hookArgument": "this",
-      "hookPosition": "start"
+      "hookPosition": "start",
+      "feature": "fix03ControlRoomRenderPerformance"
     },
     {
       "targetAssembly": "AutomateUI",
@@ -98,7 +106,8 @@
       "hookMethod": "OnQueueTreeEnd",
       "hookArgument": "this",
       "hookPosition": "aftercall",
-      "hookAfterMethod": "hx"
+      "hookAfterMethod": "hx",
+      "feature": "fix03ControlRoomRenderPerformance"
     },
     {
       "targetAssembly": "AutomateUI",
@@ -109,7 +118,8 @@
       "hookType": "BpPatch.Runtime.Plugin.ControlRoomPerf",
       "hookMethod": "OnRefreshStart",
       "hookArgument": "this",
-      "hookPosition": "start"
+      "hookPosition": "start",
+      "feature": "fix03ControlRoomRenderPerformance"
     },
     {
       "targetAssembly": "AutomateUI",
@@ -121,7 +131,8 @@
       "hookMethod": "OnRefreshEnd",
       "hookArgument": "this",
       "hookPosition": "aftercall",
-      "hookAfterMethod": "hx"
+      "hookAfterMethod": "hx",
+      "feature": "fix03ControlRoomRenderPerformance"
     },
     {
       "targetAssembly": "AutomateUI",
@@ -132,7 +143,8 @@
       "hookType": "BpPatch.Runtime.Plugin.ControlRoomPerf",
       "hookMethod": "OnRefreshStart",
       "hookArgument": "this",
-      "hookPosition": "start"
+      "hookPosition": "start",
+      "feature": "fix03ControlRoomRenderPerformance"
     },
     {
       "targetAssembly": "AutomateUI",
@@ -143,7 +155,8 @@
       "hookType": "BpPatch.Runtime.Plugin.ControlRoomPerf",
       "hookMethod": "OnRefreshEnd",
       "hookArgument": "this",
-      "hookPosition": "end"
+      "hookPosition": "end",
+      "feature": "fix03ControlRoomRenderPerformance"
     },
     {
       "targetAssembly": "AutomateUI",
@@ -166,6 +179,29 @@
       "hookMethod": "MarkLoaded",
       "hookArgument": "this",
       "hookPosition": "start"
+    },
+    {
+      "targetAssembly": "AutomateUI",
+      "typeName": "AutomateUI.frmProcess",
+      "methodName": "OnShown",
+      "action": "injectHook",
+      "hookAssembly": "BpPatch.Runtime",
+      "hookType": "BpPatch.Runtime.Plugin.EditorToolbarLayout",
+      "hookMethod": "ApplyLayout",
+      "hookArgument": "this",
+      "hookPosition": "aftercall",
+      "hookAfterMethod": "UpdateToolStripPositioning",
+      "feature": "fix04EditorToolbarLayout"
+    },
+    {
+      "targetAssembly": "AutomateUI",
+      "typeName": "AutomateUI.ctlDevelopView",
+      "methodName": "pd",
+      "action": "replaceBodyWithThis",
+      "hookAssembly": "BpPatch.Runtime",
+      "hookType": "BpPatch.Runtime.Plugin.StudioRefreshHooks",
+      "hookMethod": "OnEditorFormClosed",
+      "feature": "fix05NoStudioRefreshOnEditorClose"
     }
   ]
 }

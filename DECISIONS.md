@@ -234,3 +234,28 @@ Merksatz: "Mehrere Zeilen" ist hier by design. Der Fix muss die *Stabilitaet* de
 und die Sichtbarkeit angleichen - nicht die Zeilenanzahl reduzieren.
 
 <!-- project: path:C:\Users\Admin\.openclaw\workspace\projects\bp-fixes -->
+
+## 2026-12-25 - Zentrale Config mit Feature-Flags fuer alle Fixes
+Martin: "In einer zentralen config sollen alle fixes mit feature flags aktivier/deaktivierbar sein" und
+"Baue eine neue initialisierung sodass ich in einer config datei (neben dem Script?) neue default werte
+hinterlegen kann." -> Eine Datei `bp-patch.config.json` neben dem Launcher (`artifacts/patchdir`, Vorlage im Repo unter
+`config/`). Das Feature-Flag wirkt auf zwei Ebenen: (1) Patch-Zeit filtert `PatchPlanLoader.Load` die Regeln mit
+abgeschaltetem Flag - die Regel wird gar nicht angewendet, es bleibt der Originalcode der Installation;
+(2) Laufzeit pruefen die Hooks dasselbe Flag. Damit ist "Fix aus" wirklich "Originalzustand".
+Die Datei wird zusaetzlich in die Shadow-Basis kopiert und per Umgebungsvariable `BP_PATCH_CONFIG` gereicht,
+damit Launcher und Hooks dieselbe Datei lesen. Der Build ueberschreibt eine vorhandene Datei nicht -
+eigene Werte bleiben erhalten.
+
+## 2026-12-25 - Fix 04: Eingriff in frmProcess.OnShown statt in die Toolbar-Persistenz
+Die Anordnung der Toolbars wird bei jedem Oeffnen des Editors neu gesetzt (Hook nach
+`UpdateToolStripPositioning()`). Begruendung: die Blue-Prism-Persistenz (`BPAToolPosition`) ist per Default
+aus, speichert fensterabhaengige Pixelkoordinaten und ueberschreibt die Skills-Leiste beim naechsten
+Oeffnen ohnehin. Die neue Initialisierung ist deshalb bewusst sessionweise und schlaegt gespeicherte
+Positionen. Die linke Werkzeugpalette wird zusaetzlich aus `mHiddenToolStrips` entfernt, weil sie in den
+Modi Preview/Debug/AdHoc dort landet und dadurch ausgeblendet wuerde.
+
+## 2026-12-25 - Fix 05: Eingriff in ctlDevelopView.pd, nicht in pa/pb
+`pb()` wird nur aus `pc` (Speichern) und `pd` (Schliessen) gerufen. Weil nur der Schliess-Pfad
+veraendert werden soll, wird der Rumpf von `pd` ersetzt statt `pb()` - der Speicher-Pfad bleibt
+unveraendert. Ersetzt wird nur der Reload; die fachlich noetige Aktualisierung des Lock-Status des
+Process-Knotens bleibt erhalten (per Reflection auf `gtGroups` -> `GetNodeFor` -> `Tag` -> `UpdateLockStatus()`).
