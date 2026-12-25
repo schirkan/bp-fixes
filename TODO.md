@@ -17,6 +17,13 @@
       `--prepare-only` im Launcher fuer Patch ohne App-Start
 
 ## Offen
+- [x] **Fix 04 Analyse**: Toolbar-Anordnung im Prozess-/Objekt-Editor - Initialanordnung
+      (Designer + `EnforceToolbarOrder`), Persistenzschicht vorhanden (Tabelle `BPAToolPosition`,
+      Prefs `studio.tools.save-positions`/`lock-positions`) aber per Default AUS, dazu sechs
+      Befunde als Ursachen fuer 'durcheinander'/'ausgeblendet'.
+      Spec: `specs/fix-04-editor-toolbar-layout.md`
+- [ ] **Fix 04 umsetzen**: F1 (save-positions aktivieren), F2 (Reset-Eintrag), F3 (Speichern auch
+      im nicht-editierbaren Modus), F4 (Restore absichern), F6 (visible nicht dauerhaft speichern)
 - [x] **Fix 03 Stufe 1 gebaut**: Repaint-Bundelung um den Queue-Baumaufbau (`hx()`) - ein
       Repaint statt 200; Mess-Hooks fuer OnLoad, Queue-Baum, RefreshView und rechte Seite.
       Plan: `patches/fix-03-control-room-render-performance/patch.json`,

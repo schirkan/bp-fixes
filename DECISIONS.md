@@ -186,3 +186,33 @@ belastbaren Nachweis braucht es die Zielinstallation mit vielen Prozessen und
 Berechtigungen.
 Merksatz: fuer einen Vergleich braucht man nicht zwingend einen ungepatchten
 Stand - es reicht, den Originalpfad im gepatchten Build reproduzierbar zu machen.
+
+## 2026-12-25 - Analyse: Toolbar-Anordnung im Editor (Fix 04)
+Martins Beobachtung: im Editorfenster liegen mehrere Toolbars ueber mehrere Zeilen verteilt,
+die Anordnung sollte persistiert werden, ist aber oft voellig durcheinander oder ausgeblendet.
+Analyse (Details in `specs/fix-04-editor-toolbar-layout.md`):
+- Der Editor ist ein eigenes MDI-Fenster `frmProcess` in `AutomateUI.dll`, nicht das
+  Studio-Hauptfenster. Die Toolbars liegen in einem `ToolStripContainer`.
+- **Initialanordnung:** Der Designer setzt `toolstripStandard` (4,44), `toolstripFont` (364,44),
+  `toolstripDebug` (4,74), `toolstripSearch` (533,74) in das Top-Panel, `toolstripTools` links.
+  `EnforceToolbarOrder()` (Konstruktor) ueberschreibt nur die X-Werte: Standard und Font in
+  Zeile 1, Debug und Search in Zeile 2, jeweils linksbuendig. Zwei Zeilen sind also beabsichtigt.
+- **Persistenz existiert:** Tabelle `BPAToolPosition` (UserID, Name, Position/Dock, X, Y,
+  Mode 'p'/'o' fuer Prozess-/Objekt-Studio, Visible). Lesen ueber
+  `clsServer.GetToolStripPositions`, Schreiben ueber `SetToolStripPositions`.
+- **Aber per Default AUS:** Die Prefs `studio.tools.save-positions` (Default **false**) und
+  `studio.tools.lock-positions` (Default **true**) fehlen in `BPAPref`, also greifen die Defaults.
+  Folge: Positionen werden weder gespeichert noch wiederhergestellt, und die Toolbars sind
+  gleichzeitig gegen Verschieben gesperrt. Datenbankbefund bestaetigt das: `BPAToolPosition`
+  ist leer.
+- **Befunde:** (B1) `visible` wird dauerhaft gespeichert -> einmal ausgewaehlte Toolbar bleibt
+  weg; (B2) `GetToolStripPanelFromDock` kann null liefern -> `NullReferenceException` im Restore,
+  die Toolbars bleiben dann aus den Panels entfernt; (B3) nicht gespeicherte Toolbars landen
+  immer im Top-Panel; (B4) `ToolstripComparer` sortiert nach aktueller statt gespeicherter
+  Position; (B5) gespeicherte X/Y sind fensterabhaengige Pixelkoordinaten; (B6) der
+  `Visible`-Setter in `clsUIElementPosition` setzt immer true (latent).
+Entscheidung: erst analysieren, Vorschlaege F1-F7 in der Spec dokumentieren; Bauen erst nach
+Abstimmung mit Martin.
+Merksatz: Blue Prism persistiert UI-Layout in der Datenbank, aber die Steuer-Prefs sind
+per Default so gesetzt, dass die Persistenz praktisch nie greift - 'es gibt eine
+Persistenzschicht' und 'die Persistenz wirkt' sind zwei verschiedene Fragen.
