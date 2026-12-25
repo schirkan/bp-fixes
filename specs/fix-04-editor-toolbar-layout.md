@@ -210,3 +210,105 @@ wird dann nur noch die Ausblendung, die der View-Modus braucht
   zu patchen (oder zur Laufzeit per Reflection korrigiert).
 
 <!-- project: path:C:\Users\Admin\.openclaw\workspace\projects\bp-fixes -->
+
+
+## 7. Nachtrag (25.12.2026, zweite Analyse-Runde): tatsaechliche Zeilenstruktur
+
+Die Designer-Resources wurden jetzt vollstaendig ausgewertet (BinaryFormatter-
+Deserialisierung der `AutomateUI.frmProcess.resx`, nicht nur Positionsangaben):
+
+| Element            | Panel              | Dock | Location        | Size (W x H)      |
+|--------------------|--------------------|------|-----------------|-------------------|
+| `mnuMain`          | Top                | None | (0, 3)          | Menueleiste       |
+| `toolstripStandard` | Top                | None | (4, 44)         | 432 x 28          |
+| `toolstripFont`     | Top                | None | (364, 44)       | 314 x 28          |
+| `toolstripDebug`    | Top                | None | (4, 74)         | 648 x 27          |
+| `toolstripSearch`   | Top                | None | (533, 74)       | 427 x 28          |
+| `toolstripTools`    | Left               | None | (0, 4)          | 122 x 561         |
+| `stsBar`            | Bottom             | None | (0, 0)          | Statuszeile        |
+| `SkillsToolbarPanel`| ContentPanel       | **Right** | (886, 0) | 0 x 565          |
+
+TopToolStripPanel: `MaximumSize = {Width=0, Height=250}`.
+
+### 7.1 Die Toolbars im Top-Panel sind bewusst ueber Y verteilt - das ist der Normalfall
+Ein horizontales `ToolStripPanel` gruppiert seine Kinder nach den Y-Koordinaten
+in **Zeilen**. Die Y-Werte 3 / 44 / 74 bilden daher genau **drei Bänder** ab:
+
+1. Zeile 1 (Y=3): die Menueleiste `mnuMain`
+2. Zeile 2 (Y=44): Standard + Font
+3. Zeile 3 (Y=74): Debug + Search
+
+Die Werkseinstellung ist also "mehrere Toolbars oben ueber mehrere Zeilen
+verteilt" - **das ist so gewollt**, nicht der Fehler. `EnforceToolbarOrder()`
+bestaetigt das: es ordnet nur innerhalb einer Zeile die X-Werte
+(`toolstripFont.X = toolstripStandard.Width`), die Y-Werte (und damit die
+Zeilenzuordnung) bleiben unangetastet.
+
+### 7.2 Die Zeile Debug + Search ist breiter als das Panel
+`toolstripDebug` (648 px) + `toolstripSearch` (427 px) = 1075 px, das
+Top-Panel ist aber hoechstens so breit wie das ContentPanel (886 px) abzueglich
+der linken Toolbox (122 px) = ca. 764 px. Zeile 3 passt damit **nicht** in
+eine Zeile und der Panel-Layoutalgorithmus muss umbrechen/wrappen. Das ist die
+wahrscheinlichste Erklaerung dafuer, dass die Zeilen in der Praxis weiter
+aufgesplittert erscheinen als im Designer.
+
+### 7.3 Nur vier Toolbars werden ueberhaupt persistiert
+`mToolStrips` wird mit genau vier Eintraegen aufgebaut:
+
+```csharp
+ToolStrip[] array = new ToolStrip[4] { toolstripStandard, toolstripFont, toolstripDebug, toolstripSearch };
+```
+
+Die senkrechte Toolbox `toolstripTools` (29 Buttons, Left-Panel) ist **nicht**
+darin. Folge:
+- `SaveToolStripPositions()` iteriert ueber `mToolStrips.Values` -> die
+  Toolbox wird nie gespeichert (Position **und** Sichtbarkeit).
+- Beim Restore werden nur Controls mit passendem Namen aus den Panels entfernt;
+  die Toolbox bleibt unangetastet im Left-Panel.
+- Der Menuepunkt "Tools" im Tools-Menue schaltet die Toolbox trotzdem
+  sichtbar/unsichtbar - dieser Zustand ist aber **nicht** persistiert.
+
+### 7.4 Die Skills-Toolbar ist eine fuenfte, komplett separate Toolbar-Region
+`SkillsToolbarPanel` ist **kein** ToolStrip, sondern ein normales `Panel`
+mit `Dock = Right` im ContentPanel, das einen WPF-`SkillsToolbar` ueber einen
+`ElementHost` beherbergt. Ihre Sichtbarkeit haengt an
+`SkillToolbarVisiblityToolStripMenuItem`:
+
+```csharp
+// Laufzeit, beim Laden des Prozesses:
+SkillToolbarVisiblityToolStripMenuItem.Checked = skillModel.HasSkills;
+// CheckedChanged-Handler:
+SkillsToolbarPanel.Visible = SkillToolbarVisiblityToolStripMenuItem.Checked;
+```
+
+Das heisst: die Skills-Leiste erscheint bzw. verschwindet **je nach Prozess**
+(hat der Prozess Skills oder nicht), und eine manuelle Umschaltung wird beim
+naechsten Oeffnen durch `skillModel.HasSkills` ueberschrieben. Sie ist auch
+**nicht** Teil von `BPAToolPosition`. Das ist eine eigenstaendige, bisher
+nicht betrachtete Ursache fuer "die Toolbars sind jedes Mal anders".
+
+### 7.5 Praezisierung zu B2
+`GetToolStripPanelFromDock()` liefert nur dann `null`, wenn kein Panel mit
+passendem `Dock` existiert. Da `CharToDock()` jeden unbekannten Char auf
+`Top` abbildet und `ToolStripContainer` seine vier Panels intern auf
+Top/Bottom/Left/Right dockt, ist der `null`-Pfad praktisch nicht erreichbar.
+B2 bleibt als Robustheitsrisiko stehen (Fehlerbehandlung), ist aber nicht die
+wahrscheinlichste Ursache.
+
+## 8. Konsequenzen fuer die Behebung
+
+- Die "mehreren Zeilen" sind **kein Bug** und muessen nicht "repariert" werden.
+  Ein Fix, der die Toolbars in eine Zeile zwingt, waere die falsche Richtung.
+- Das eigentliche Problem bleibt: die Anordnung wird nicht persistiert (Default
+  aus), sie ist fensterabhaengig (B5), sie wird beim Restore mit gespeicherten
+  Pixelkoordinaten rekonstruiert (B4/B5) und die Sichtbarkeit wird mit
+  gespeichert (B1).
+- **F8 (neu)**: `SkillsToolbarPanel` und die linke Toolbox (`toolstripTools`)
+  von der Toolbar-Persistenz ausklammern bzw. ihr Zustand bewusst nur
+  sessionweise behandeln - sonst schreibt man Zustand in die DB, der beim
+  naechsten Oeffnen sofort ueberschrieben wird.
+- **F9 (neu)**: Beim Restore die Y-Werte auf die tatsaechliche Zeilenzahl
+  normalisieren (z. B. Y = Zeilenindex * Zeilenhoehe) statt absolute Pixel zu
+  uebernehmen. Damit waere die Anordnung auch nach einem Wechsel der
+  Bildschirmaufloesung stabil, und die Breite der Zeile Debug+Search (1075 px)
+  wuerde als Umbruch behandelt, statt als "durcheinander".

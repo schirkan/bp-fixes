@@ -216,3 +216,21 @@ Abstimmung mit Martin.
 Merksatz: Blue Prism persistiert UI-Layout in der Datenbank, aber die Steuer-Prefs sind
 per Default so gesetzt, dass die Persistenz praktisch nie greift - 'es gibt eine
 Persistenzschicht' und 'die Persistenz wirkt' sind zwei verschiedene Fragen.
+
+## 2026-12-25 - Fix 04, zweite Analyse-Runde: die Toolbars sind absichtlich mehrzeilig
+Die vollstaendige Auswertung der Designer-Resources (`AutomateUI.frmProcess.resx`,
+BinaryFormatter-Deserialisierung) hat die Ausgangslage geklaert:
+- Ein horizontales `ToolStripPanel` gruppiert seine Kinder nach Y-Koordinaten in Zeilen.
+  Die Y-Werte 3 / 44 / 74 ergeben **drei Baender**: Menueleiste, Standard+Font, Debug+Search.
+  "Mehrere Toolbars ueber mehrere Zeilen verteilt" ist also der Normalfall und **kein Bug**.
+- `toolstripDebug` (648 px) + `toolstripSearch` (427 px) = 1075 px, das Top-Panel ist nur
+  ca. 764 px breit -> Zeile 3 muss umbrechen. Das erklaert die praktisch aufgeplatzten Zeilen.
+- `mToolStrips` enthaelt nur **vier** Toolbars (Standard, Font, Debug, Search). Die linke
+  Toolbox `toolstripTools` wird weder gespeichert noch wiederhergestellt.
+- Fuenfte Toolbar-Region: `SkillsToolbarPanel` (WPF, Dock=Right im ContentPanel). Ihre
+  Sichtbarkeit folgt `skillModel.HasSkills` - sie erscheint bzw. verschwindet je nach
+  Prozess und ist nicht in `BPAToolPosition`.
+Merksatz: "Mehrere Zeilen" ist hier by design. Der Fix muss die *Stabilitaet* der Anordnung
+und die Sichtbarkeit angleichen - nicht die Zeilenanzahl reduzieren.
+
+<!-- project: path:C:\Users\Admin\.openclaw\workspace\projects\bp-fixes -->
