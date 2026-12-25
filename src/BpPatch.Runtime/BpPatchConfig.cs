@@ -57,9 +57,6 @@ namespace BpPatch.Runtime
     [DataContract]
     public class EditorToolbarConfig
     {
-        /// <summary>Linke Werkzeugpalette (toolstripTools) - Standard: immer sichtbar.</summary>
-        [DataMember(Name = "toolsToolboxVisible", EmitDefaultValue = false)]
-        public bool? ToolsToolboxVisible { get; set; }
 
         /// <summary>Skills-Leiste rechts (SkillsToolbarPanel) - Standard: ausgeblendet.</summary>
         [DataMember(Name = "skillsToolbarVisible", EmitDefaultValue = false)]

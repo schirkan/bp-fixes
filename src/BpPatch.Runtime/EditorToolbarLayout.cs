@@ -12,7 +12,6 @@ namespace BpPatch.Runtime.Plugin
     ///
     /// Beim Oeffnen des Editorfensters (frmProcess) wird die Anordnung der Toolbars
     /// normalisiert:
-    ///  - die linke Werkzeugpalette (toolstripTools) ist immer sichtbar,
     ///  - die Skills-Leiste rechts (SkillsToolbarPanel) ist initial ausgeblendet,
     ///  - die oberen Toolbars werden gemaess der Zeilen aus der zentralen Config
     ///    platziert (Standard: dieselbe Aufteilung wie in den Designer-Resources).
@@ -46,7 +45,6 @@ namespace BpPatch.Runtime.Plugin
             { "font", "toolstripFont" },
             { "debug", "toolstripDebug" },
             { "search", "toolstripSearch" },
-            { "tools", "toolstripTools" },
         };
 
         /// <summary>Toolbar-Name (Config) -> Menuepunkt im Menue "Tools".</summary>
@@ -56,7 +54,6 @@ namespace BpPatch.Runtime.Plugin
             { "font", "mnuToolsFont" },
             { "debug", "mnuToolsDebug" },
             { "search", "mnuToolsSearch" },
-            { "tools", "mnuToolsTools" },
         };
 
         /// <summary>
@@ -77,7 +74,6 @@ namespace BpPatch.Runtime.Plugin
 
                 var cfg = BpPatchConfig.Current.EditorToolbars;
                 bool applyLayout = BpPatchConfig.GetEditorFlag(c => c.ApplyLayout, true);
-                bool toolsVisible = BpPatchConfig.GetEditorFlag(c => c.ToolsToolboxVisible, true);
                 bool skillsVisible = BpPatchConfig.GetEditorFlag(c => c.SkillsToolbarVisible, false);
 
                 var container = GetMember(form, "toolstripCont") as ToolStripContainer;
@@ -88,7 +84,6 @@ namespace BpPatch.Runtime.Plugin
                 }
 
                 var top = container.TopToolStripPanel;
-                var left = container.LeftToolStripPanel;
 
                 // 1) Sichtbarkeit der oberen Toolbars
                 var visible = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
@@ -132,39 +127,10 @@ namespace BpPatch.Runtime.Plugin
                     }
                 }
 
-                // 3) Linke Werkzeugpalette: immer sichtbar, immer im linken Panel
-                var tools = GetMember(form, "toolstripTools") as ToolStrip;
-                if (tools != null)
-                {
-                    if (toolsVisible)
-                    {
-                        // Die Werkzeugpalette wird in manchen Modi in mHiddenToolStrips
-                        // aufgenommen und dadurch ausgeblendet - das wird rueckgaengig
-                        // gemacht, damit sie dauerhaft sichtbar bleibt.
-                        var hidden = GetMember(form, "mHiddenToolStrips");
-                        if (hidden != null)
-                        {
-                            var toRemove = new List<object>();
-                            foreach (var item in (IEnumerable)hidden)
-                            {
-                                if (item != null && ReferenceEquals(item, tools)) toRemove.Add(item);
-                            }
-                            foreach (var item in toRemove) RemoveFromCollection(hidden, item);
-                        }
-                        if (left != null && !ReferenceEquals(tools.Parent, left))
-                        {
-                            if (tools.Parent != null) tools.Parent.Controls.Remove(tools);
-                            left.Controls.Add(tools);
-                        }
-                        SetVisible(tools, true);
-                        SetMenuChecked(form, "mnuToolsTools", true);
-                    }
-                    else
-                    {
-                        SetVisible(tools, false);
-                        SetMenuChecked(form, "mnuToolsTools", false);
-                    }
-                }
+                // 3) Linke Werkzeugpalette (toolstripTools): bewusst NICHT angefasst.
+                //    Ihre Sichtbarkeit steuert Blue Prism selbst (mHiddenToolStrips je nach
+                //    Modus), der Menuepunkt "Tools" im Tools-Menue schaltet sie um.
+
 
                 // 4) Skills-Leiste rechts: initial ausgeblendet
                 var skillsPanel = GetMember(form, "SkillsToolbarPanel") as Control;
@@ -180,35 +146,13 @@ namespace BpPatch.Runtime.Plugin
                     skillsPanel.Visible = skillsVisible;
                 }
 
-                Hooks.TraceMethodCall("EditorLayout", "Anordnung gesetzt: Werkzeugpalette="
-                    + (tools != null && tools.Visible ? "sichtbar" : "ausgeblendet")
-                    + ", Skills-Leiste=" + (skillsVisible ? "sichtbar" : "ausgeblendet")
+                Hooks.TraceMethodCall("EditorLayout", "Anordnung gesetzt: Skills-Leiste="
+                    + (skillsVisible ? "sichtbar" : "ausgeblendet")
                     + ", applyLayout=" + applyLayout);
             }
             catch (Exception ex)
             {
                 Hooks.TraceMethodCall("EditorLayout", "FEHLER: " + ex.Message);
-            }
-        }
-
-        /// <summary>Entfernt ein Element aus einer Collection (List oder generische ICollection).</summary>
-        private static void RemoveFromCollection(object collection, object item)
-        {
-            try
-            {
-                var list = collection as IList;
-                if (list != null)
-                {
-                    list.Remove(item);
-                    return;
-                }
-                var remove = collection.GetType().GetMethod("Remove", BindingFlags.Instance | BindingFlags.Public);
-                if (remove != null && remove.GetParameters().Length == 1)
-                    remove.Invoke(collection, new object[] { item });
-            }
-            catch (Exception ex)
-            {
-                Hooks.TraceMethodCall("EditorLayout", "Element konnte nicht aus der Liste entfernt werden: " + ex.Message);
             }
         }
 

@@ -44,7 +44,7 @@ eigenen Launcher bzw. eine Shadow-Anwendungsbasis.
   Filter setzen, Tabwechsel, Pruefung) - laeuft ueber `scripts/run-in-interactive-session.ps1`
   in der interaktiven Sitzung (der Gateway laeuft in Session 0 und sieht den Desktop nicht).
 - **Fix 04 umgesetzt** (neue Initialisierung der Editor-Toolbars): Hook in `frmProcess.OnShown` nach
-  `UpdateToolStripPositioning()` - linke Werkzeugpalette immer sichtbar, `SkillsToolbarPanel` initial ausgeblendet,
+  `UpdateToolStripPositioning()` - `SkillsToolbarPanel` initial ausgeblendet,
   Positionen/Sichtbarkeit der oberen Toolbars aus der zentralen Config.
   Spec: `specs/fix-04-editor-toolbar-layout.md` (Abschnitt 9), Plan: `patches/fix-04-editor-toolbar-layout/patch.json`
 - **Fix 05 umgesetzt** (Schliessen des Editors ohne Refresh des Studio-Tabs): Rumpf von

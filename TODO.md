@@ -23,8 +23,8 @@
       Befunde als Ursachen fuer 'durcheinander'/'ausgeblendet'.
       Spec: `specs/fix-04-editor-toolbar-layout.md`
 - [x] **Fix 04 umgesetzt**: neue Initialisierung der Editor-Toolbars in `frmProcess.OnShown` (nach `UpdateToolStripPositioning()`).
-      Linke Werkzeugpalette (`toolstripTools`) immer sichtbar (auch in Preview/Debug/AdHoc, wo sie in `mHiddenToolStrips` landet),
       `SkillsToolbarPanel` initial ausgeblendet, Positionen und Sichtbarkeit der oberen Toolbars aus der zentralen Config.
+      Die linke Werkzeugpalette (`toolstripTools`) wird bewusst nicht angefasst (Vorgabe vom 25.12.2026: keine Erzwingung).
       Hook: `EditorToolbarLayout.ApplyLayout`, Regel in `patches/combined/patch.json` (Feature `fix04EditorToolbarLayout`).
       Spec: `specs/fix-04-editor-toolbar-layout.md` (Abschnitt 9)
 - [x] **Fix 05 umgesetzt**: Schliessen des Editorfensters loest keinen Reload des Studio-Tabs mehr aus.
@@ -41,7 +41,7 @@
       UIA-Fensterbewegung). Der Editor-Test im UIA-Werkzeug (`--editor-only`) ist vorbereitet und
       schlaegt automatisch an, sobald der Editor sich oeffnen laesst.
       **Manuell in 30 Sekunden pruefbar**: Studio-Tab -> Prozess doppelklicken (Editor geht auf);
-      linke Werkzeugpalette sichtbar, Skills-Leiste rechts ausgeblendet, Toolbars in zwei Zeilen
+      Skills-Leiste rechts ausgeblendet, Toolbars in zwei Zeilen
       (Standard+Font / Debug+Search); Editor schliessen -> der Studio-Tab bleibt unveraendert
       (kein Neuaufbau des Baums). Erwartete Logzeilen in `artifacts/patchdir/bp-patch.log`:
       `EditorLayout.Anordnung gesetzt: ...` und `StudioRefresh.Editorfenster geschlossen - ...`.

@@ -322,6 +322,8 @@ Umsetzungsdatum: 25.12.2026
 
 - Die **linke Toolbar** (`toolstripTools`) macht nie Probleme und soll **immer
   sichtbar** sein.
+  - **Zurueckgenommen am 25.12.2026**: die linke Werkzeugpalette wird nicht mehr
+    erzwungen - Blue Prism steuert ihre Sichtbarkeit selbst.
 - Die **rechte Leiste** `SkillsToolbarPanel` braucht keiner und soll **initial
   immer ausgeblendet** werden.
 - Die **neue Initialisierung** soll ihre Default-Werte aus einer **Config-Datei
@@ -364,11 +366,11 @@ hat.
 
 ### 9.4 Der Hook `EditorToolbarLayout.ApplyLayout(object form)`
 
-Schritt 1 - **linke Werkzeugpalette immer sichtbar**:
-`toolstripTools` wird in das `LeftToolStripPanel` gehaengt (falls nicht schon
-dort), aus `mHiddenToolStrips` entfernt (dort wird sie in den Modi Preview,
-Debug und AdHoc ausgeblendet) und `Visible = true` gesetzt. Der Menuepunkt
-"Tools > Tools" wird passend gesetzt.
+Schritt 1 - **linke Werkzeugpalette**: **nicht angefasst** (siehe 9.1).
+`toolstripTools` bleibt, wie Blue Prism es einrichtet: im `LeftToolStripPanel`,
+bei Bedarf in `mHiddenToolStrips` ( Modi Preview, Debug, AdHoc) und umschaltbar
+ueber den Menuepunkt "Tools > Tools". Der Config-Schluessel
+`editorToolbars.toolsToolboxVisible` wurde entfernt.
 
 Schritt 2 - **Skills-Leiste initial ausgeblendet**:
 `SkillToolbarVisiblityToolStripMenuItem.Checked` wird auf `false` gesetzt (das

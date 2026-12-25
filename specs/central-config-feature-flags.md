@@ -37,7 +37,6 @@ Patch-Verzeichnis des Launchers, also ausserhalb der Blue-Prism-Installation.
   },
   "editorToolbars": {
     "applyLayout": true,
-    "toolsToolboxVisible": true,
     "skillsToolbarVisible": false,
     "standardVisible": true,
     "fontVisible": true,

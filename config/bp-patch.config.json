@@ -12,7 +12,6 @@
   "editorToolbars": {
     "_comment": "Fix 04: neue Initialisierung der Editor-Toolbars beim Oeffnen des Editorfensters.",
     "applyLayout": true,
-    "toolsToolboxVisible": true,
     "skillsToolbarVisible": false,
     "standardVisible": true,
     "fontVisible": true,

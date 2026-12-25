@@ -251,8 +251,14 @@ Die Anordnung der Toolbars wird bei jedem Oeffnen des Editors neu gesetzt (Hook 
 `UpdateToolStripPositioning()`). Begruendung: die Blue-Prism-Persistenz (`BPAToolPosition`) ist per Default
 aus, speichert fensterabhaengige Pixelkoordinaten und ueberschreibt die Skills-Leiste beim naechsten
 Oeffnen ohnehin. Die neue Initialisierung ist deshalb bewusst sessionweise und schlaegt gespeicherte
-Positionen. Die linke Werkzeugpalette wird zusaetzlich aus `mHiddenToolStrips` entfernt, weil sie in den
-Modi Preview/Debug/AdHoc dort landet und dadurch ausgeblendet wuerde.
+Positionen.
+
+## 2026-12-25 - Fix 04: keine Erzwingung der linken Werkzeugpalette
+Urspruenglich war `toolstripTools` (linke Werkzeugpalette) fest auf "immer sichtbar" gesetzt
+(Herausnahme aus `mHiddenToolStrips`, Umhaengen in das `LeftToolStripPanel`). Auf Wunsch von Martin
+wurde das am 25.12.2026 zurueckgenommen: die Palette wird nicht angefasst, ihre Sichtbarkeit
+steuert Blue Prism selbst (je nach Modus `mHiddenToolStrips`, umschaltbar ueber "Tools > Tools").
+Der Config-Schluessel `editorToolbars.toolsToolboxVisible` entfaellt entsprechend.
 
 ## 2026-12-25 - Fix 05: Eingriff in ctlDevelopView.pd, nicht in pa/pb
 `pb()` wird nur aus `pc` (Speichern) und `pd` (Schliessen) gerufen. Weil nur der Schliess-Pfad
