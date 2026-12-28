@@ -269,6 +269,7 @@ namespace BpPatch.Test
             var controlRoomType = patched.GetType("AutomateUI.ctlControlRoom", true);
             var workQueueType = patched.GetType("AutomateUI.ctlWorkQueueManagement", true);
             var processType = patched.GetType("AutomateUI.frmProcess", true);
+            var processViewerType = patched.GetType("AutomateUI.ctlProcessViewer", true);
             foreach (var entry in new[]
             {
                 new { Type = groupTreeControl, Name = "aql" },
@@ -283,10 +284,17 @@ namespace BpPatch.Test
                 new { Type = processType, Name = "OnShown" },
                 // Fix 05: Schliessen des Editorfensters ohne Studio-Refresh
                 new { Type = developViewType, Name = "pd" },
+                // Fix 06: Zoom beim Laden eines Prozesses/Objekts zuruecksetzen
+                new { Type = processViewerType, Name = "Startup" },
             })
             {
                 var name = entry.Name;
-                var method = entry.Type.GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+                // Es gibt Methoden mit mehreren Ueberladungen (z. B. Startup) - dann
+                // wird die Ueberladung mit den meisten Parametern geprueft.
+                var method = entry.Type.GetMethods(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)
+                    .Where(m => m.Name == name)
+                    .OrderByDescending(m => m.GetParameters().Length)
+                    .FirstOrDefault();
                 if (method == null)
                 {
                     Console.WriteLine("  [FAIL] Methode " + name + " nicht gefunden");
@@ -319,6 +327,31 @@ namespace BpPatch.Test
                     Console.WriteLine("  [FAIL] IL von " + name + " nicht lesbar: " + ex.Message);
                     _failures++;
                 }
+            }
+
+            // Fix 06: der Zoom-Hook muss mit beliebigem Eingabewert sicher umgehen
+            try
+            {
+                var zoomHookType = runtimeAssemblyForZoom();
+                if (zoomHookType == null)
+                {
+                    Check("Zoom-Hook-Typ (ZoomResetHooks) geladen", false);
+                }
+                else
+                {
+                    var reset = zoomHookType.GetMethod("ResetZoomOnLoad", BindingFlags.Public | BindingFlags.Static);
+                    Check("Zoom-Hook ResetZoomOnLoad vorhanden", reset != null);
+                    if (reset != null)
+                    {
+                        reset.Invoke(null, new object[] { null });
+                        Check("Zoom-Hook toleriert null-Eingabe", true);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Check("Zoom-Hook aufrufbar", false);
+                Console.WriteLine("         " + ex.GetType().Name + ": " + ex.Message);
             }
 
             // Verweis auf BpPatch.Runtime muss zur Laufzeit aufgeloest sein
@@ -794,6 +827,14 @@ namespace BpPatch.Test
             }
             return result;
         }
+
+    private static Type runtimeAssemblyForZoom()
+    {
+        var asm = AppDomain.CurrentDomain.GetAssemblies()
+            .FirstOrDefault(a => a.GetName().Name == "BpPatch.Runtime");
+        if (asm == null) return null;
+        return asm.GetType("BpPatch.Runtime.Plugin.ZoomResetHooks");
+    }
 
         private static void Check(string name, bool ok)
         {

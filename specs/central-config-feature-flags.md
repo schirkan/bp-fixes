@@ -33,7 +33,13 @@ Patch-Verzeichnis des Launchers, also ausserhalb der Blue-Prism-Installation.
     "fix02StudioFilterMemory": true,
     "fix03ControlRoomRenderPerformance": true,
     "fix04EditorToolbarLayout": true,
-    "fix05NoStudioRefreshOnEditorClose": true
+    "fix05NoStudioRefreshOnEditorClose": true,
+    "fix06ResetZoomOnLoad": true
+  },
+  "editorZoom": {
+    "_comment": "Fix 06: Zoom beim Laden eines Prozesses/Objekts zuruecksetzen.",
+    "percent": 100,
+    "resetCamera": false
   },
   "editorToolbars": {
     "applyLayout": true,

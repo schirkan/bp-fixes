@@ -25,6 +25,9 @@ namespace BpPatch.Runtime
         [DataMember(Name = "editorToolbars", EmitDefaultValue = false)]
         public EditorToolbarConfig EditorToolbars { get; set; }
 
+        [DataMember(Name = "editorZoom", EmitDefaultValue = false)]
+        public EditorZoomConfig EditorZoom { get; set; }
+
         /// <summary>Freitext fuer Kommentare in der Config-Datei (wird nicht ausgewertet).</summary>
         [DataMember(Name = "_comment", EmitDefaultValue = false)]
         public string Comment { get; set; }
@@ -48,6 +51,9 @@ namespace BpPatch.Runtime
 
         [DataMember(Name = "fix05NoStudioRefreshOnEditorClose", EmitDefaultValue = false)]
         public bool? Fix05NoStudioRefreshOnEditorClose { get; set; }
+
+        [DataMember(Name = "fix06ResetZoomOnLoad", EmitDefaultValue = false)]
+        public bool? Fix06ResetZoomOnLoad { get; set; }
     }
 
     /// <summary>
@@ -83,6 +89,24 @@ namespace BpPatch.Runtime
         public List<ToolbarRowConfig> Rows { get; set; }
 
         /// <summary>Freitext fuer Kommentare in der Config-Datei (wird nicht ausgewertet).</summary>
+        [DataMember(Name = "_comment", EmitDefaultValue = false)]
+        public string Comment { get; set; }
+    }
+
+    /// <summary>
+    /// Fix 06: Zoom beim Laden eines Prozesses/Objekts zuruecksetzen.
+    /// </summary>
+    [DataContract]
+    public class EditorZoomConfig
+    {
+        /// <summary>Zoom in Prozent fuer alle Seiten (Standard: 100).</summary>
+        [DataMember(Name = "percent", EmitDefaultValue = false)]
+        public int? Percent { get; set; }
+
+        /// <summary>Kameraposition der Seiten zuruecksetzen (Standard: false).</summary>
+        [DataMember(Name = "resetCamera", EmitDefaultValue = false)]
+        public bool? ResetCamera { get; set; }
+
         [DataMember(Name = "_comment", EmitDefaultValue = false)]
         public string Comment { get; set; }
     }
@@ -125,6 +149,7 @@ namespace BpPatch.Runtime
         public const string Fix03 = "fix03ControlRoomRenderPerformance";
         public const string Fix04 = "fix04EditorToolbarLayout";
         public const string Fix05 = "fix05NoStudioRefreshOnEditorClose";
+        public const string Fix06 = "fix06ResetZoomOnLoad";
 
         private static BpPatchConfigData _data;
         private static bool _loaded;
@@ -209,6 +234,7 @@ namespace BpPatch.Runtime
                 case Fix03: value = features.Fix03ControlRoomRenderPerformance; break;
                 case Fix04: value = features.Fix04EditorToolbarLayout; break;
                 case Fix05: value = features.Fix05NoStudioRefreshOnEditorClose; break;
+                case Fix06: value = features.Fix06ResetZoomOnLoad; break;
                 default: return true;
             }
             return value ?? true;
@@ -221,6 +247,25 @@ namespace BpPatch.Runtime
             if (cfg == null) return defaultValue;
             var value = selector(cfg);
             return value ?? defaultValue;
+        }
+
+        /// <summary>Zoom in Prozent beim Laden (Standard: 100).</summary>
+        public static int GetEditorZoomPercent()
+        {
+            var cfg = Current.EditorZoom;
+            if (cfg == null || !cfg.Percent.HasValue) return 100;
+            int value = cfg.Percent.Value;
+            if (value < 10) value = 10;
+            if (value > 400) value = 400;
+            return value;
+        }
+
+        /// <summary>Kameraposition beim Laden zuruecksetzen (Standard: false).</summary>
+        public static bool GetEditorZoomResetCamera()
+        {
+            var cfg = Current.EditorZoom;
+            if (cfg == null || !cfg.ResetCamera.HasValue) return false;
+            return cfg.ResetCamera.Value;
         }
 
         public static void Log(string message)

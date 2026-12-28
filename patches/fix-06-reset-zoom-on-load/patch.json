@@ -1,0 +1,17 @@
+{
+  "rules": [
+    {
+      "targetAssembly": "AutomateUI",
+      "typeName": "AutomateUI.ctlProcessViewer",
+      "methodName": "Startup",
+      "action": "injectHook",
+      "hookAssembly": "BpPatch.Runtime",
+      "hookType": "BpPatch.Runtime.Plugin.ZoomResetHooks",
+      "hookMethod": "ResetZoomOnLoad",
+      "hookArgument": "this",
+      "hookPosition": "aftercall",
+      "hookAfterMethod": "UpdateSheetTabs",
+      "feature": "fix06ResetZoomOnLoad"
+    }
+  ]
+}

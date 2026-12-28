@@ -12,6 +12,8 @@ foreach ($proj in "BpPatch.Runtime","BpPatch.Demo","BpPatch.Inspect","BpPatch.Te
   dotnet build $p -c $Configuration -v minimal | Out-Host
   if ($LASTEXITCODE -ne 0) { throw "Build fehlgeschlagen: $proj" }
   $bin = Join-Path $src "$proj\bin\$Configuration"
+  # Manche Projekte legen die Ausgabe unter bin\<Config>\net48 ab
+  if (Test-Path (Join-Path $bin "net48")) { $bin = Join-Path $bin "net48" }
   Copy-Item (Join-Path $bin "*.dll") $out -Force
   Copy-Item (Join-Path $bin "*.exe") $out -Force
 }

@@ -253,6 +253,17 @@ aus, speichert fensterabhaengige Pixelkoordinaten und ueberschreibt die Skills-L
 Oeffnen ohnehin. Die neue Initialisierung ist deshalb bewusst sessionweise und schlaegt gespeicherte
 Positionen.
 
+## 2026-12-28 - Fix 06: Eingriff in ctlProcessViewer.Startup statt in die Prozessdaten
+Der Zoom liegt pro Seite im Prozess-XML (`subsheet/view/zoom`) und wird beim Laden wiederhergestellt.
+Statt die Persistenz zu entfernen (das wuerde das Prozess-XML und damit die Freigabeversion
+veraendern) wird der Zoom beim **Laden** ueberschrieben: Hook in `ctlProcessViewer.Startup`
+direkt nach `UpdateSheetTabs` - also nach dem Laden, aber vor der ersten Zeichnung und vor
+`ResetChanged()` (kein dirty-Flag). Betroffen sind Prozesse, Objekte und der Vergleichs-Dialog,
+weil alle ueber `Startup` laufen. Der Zielwert steht in der zentralen Config
+(`editorZoom.percent`), abgeschaltet ueber das Feature-Flag `fix06ResetZoomOnLoad`.
+Die Kameraposition bleibt unangetastet (Weltkoordinate, wird ohnehin begrenzt) - optional
+ueber `editorZoom.resetCamera`.
+
 ## 2026-12-25 - Fix 04: keine Erzwingung der linken Werkzeugpalette
 Urspruenglich war `toolstripTools` (linke Werkzeugpalette) fest auf "immer sichtbar" gesetzt
 (Herausnahme aus `mHiddenToolStrips`, Umhaengen in das `LeftToolStripPanel`). Auf Wunsch von Martin

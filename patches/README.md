@@ -46,6 +46,7 @@ Naming: YYYY-MM-DD-<kurzname>/
 | `fix-03-control-room-render-performance/` | Fix 03 (Control Room) |
 | `fix-04-editor-toolbar-layout/` | Fix 04 (neue Initialisierung der Editor-Toolbars) |
 | `fix-05-editor-close-studio-refresh/` | Fix 05 (Schliessen ohne Refresh des Studio-Tabs) |
+| `fix-06-reset-zoom-on-load/` | Fix 06 (Zoom beim Laden eines Prozesses/Objekts auf 100 %) |
 | `fix-04-window-title-marker/` | historischer Name - enthaelt den Fenstertitel-Marker (jetzt in `combined/`) |
 | `demo-trace/` | Nachweis-Harness (Methodenaufruf protokollieren) |
 

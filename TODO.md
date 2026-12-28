@@ -35,6 +35,10 @@
 - [x] **Zentrale Config mit Feature-Flags**: `bp-patch.config.json` neben dem Launcher (`artifacts/patchdir`, Vorlage `config/bp-patch.config.json`).
       Flags fuer Fix 01-05; Regeln mit abgeschaltetem Flag werden gar nicht erst angewendet (Originalcode bleibt).
       Spec: `specs/central-config-feature-flags.md`
+- [x] **Fix 06 umgesetzt**: beim Laden eines Prozesses/Objekts wird der Zoom **aller Seiten** auf 100 % zurueckgesetzt.
+      Hook: `ZoomResetHooks.ResetZoomOnLoad` in `AutomateUI.ctlProcessViewer.Startup` (aftercall `UpdateSheetTabs`),
+      Zielwert aus der zentralen Config (`editorZoom.percent`, Standard 100), Feature `fix06ResetZoomOnLoad`.
+      Spec: `specs/fix-06-reset-zoom-on-load.md`
 - [ ] **GUI-Nachweis Fix 04/05 (manuell durch Martin)** - der UI-Automat oeffnet in dieser Installation
       den Process Studio nicht: Doppelklick auf den Baumknoten, Rechtsklick und Shift+F10 fuehren
       kein Popup und kein Editorfenster auf (kein Fenster mit der Klasse #32768 gefunden, keine
