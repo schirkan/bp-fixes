@@ -286,6 +286,8 @@ namespace BpPatch.Test
                 new { Type = developViewType, Name = "pd" },
                 // Fix 06: Zoom beim Laden eines Prozesses/Objekts zuruecksetzen
                 new { Type = processViewerType, Name = "Startup" },
+                // Fix 07: ein Zoom gilt fuer alle Seiten
+                new { Type = processViewerType, Name = "DoZoom" },
             })
             {
                 var name = entry.Name;
@@ -327,6 +329,47 @@ namespace BpPatch.Test
                     Console.WriteLine("  [FAIL] IL von " + name + " nicht lesbar: " + ex.Message);
                     _failures++;
                 }
+            }
+
+            // Fix 06: XML-Schutz in AutomateProcessCore (GetSubSheetXML)
+            try
+            {
+                var corePath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(patchedAssembly)), "AutomateProcessCore.dll");
+                if (!File.Exists(corePath))
+                {
+                    Check("Gepatchte AutomateProcessCore.dll gefunden", false);
+                }
+                else
+                {
+                    var core = Assembly.LoadFrom(corePath);
+                    var coreType = core.GetType("BluePrism.AutomateProcessCore.BluePrismProcess", true);
+                    var subSheetXml = coreType.GetMethod("GetSubSheetXML",
+                        BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+                    Check("Methode BluePrismProcess.GetSubSheetXML gefunden", subSheetXml != null);
+                    if (subSheetXml != null)
+                    {
+                        var il = subSheetXml.GetMethodBody().GetILAsByteArray();
+                        var calls = FindHookCalls(core, il);
+                        Check("IL von GetSubSheetXML enthaelt beide Zoom-Hooks",
+                            calls.Count >= 2 && calls.Exists(c => c.EndsWith("PrepareXmlZoom")) && calls.Exists(c => c.EndsWith("RestoreSessionZoom")));
+                        foreach (var call in calls) Console.WriteLine("         -> " + call);
+                        try
+                        {
+                            System.Runtime.CompilerServices.RuntimeHelpers.PrepareMethod(subSheetXml.MethodHandle);
+                            Check("JIT-Compile von GetSubSheetXML erfolgreich", true);
+                        }
+                        catch (Exception ex)
+                        {
+                            Check("JIT-Compile von GetSubSheetXML erfolgreich", false);
+                            Console.WriteLine("         " + ex.GetType().Name + ": " + ex.Message);
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Check("AutomateProcessCore pruefbar", false);
+                Console.WriteLine("         " + ex.GetType().Name + ": " + ex.Message);
             }
 
             // Fix 06: der Zoom-Hook muss mit beliebigem Eingabewert sicher umgehen

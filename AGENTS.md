@@ -58,8 +58,9 @@ eigenen Launcher bzw. eine Shadow-Anwendungsbasis.
   Installation nicht oeffnen (kein Kontextmenue, kein Editorfenster) - der Nachweis erfolgt manuell
   (Prozess doppelklicken, Editor schliessen, Studio-Tab beobachten). Der Test ist vorbereitet:
   `BpPatch.UiaTest.exe --editor-only` bzw. `scripts/run-uia-test.ps1 -EditorOnly`.
-- **Fix 06**: Zoom-Reset beim Laden (Hook `ZoomResetHooks.ResetZoomOnLoad` in `ctlProcessViewer.Startup`,
-  Feature `fix06ResetZoomOnLoad`, Config `editorZoom.percent`).
+- **Fix 06**: Zoom-Reset beim Laden ohne XML-Aenderung (Hooks in `ctlProcessViewer.Startup` und
+  `BluePrismProcess.GetSubSheetXML` in AutomateProcessCore, Feature `fix06ResetZoomOnLoad`, Config `editorZoom.percent`).
+- **Fix 07**: ein Zoom gilt fuer alle Seiten (Hook in `ctlProcessViewer.DoZoom`, Feature `fix07GlobalZoom`).
 - Offen: belastbarer Fix-01-Messvergleich (Testfilter muss Knoten treffen), Fix 03 Messung,
   Zielsysteme, Deployment-Skript, GUI-Nachweis fuer Fix 04/05
 

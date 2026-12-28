@@ -12,6 +12,30 @@
       "hookPosition": "aftercall",
       "hookAfterMethod": "UpdateSheetTabs",
       "feature": "fix06ResetZoomOnLoad"
+    },
+    {
+      "targetAssembly": "AutomateProcessCore",
+      "typeName": "BluePrism.AutomateProcessCore.BluePrismProcess",
+      "methodName": "GetSubSheetXML",
+      "action": "injectHook",
+      "hookAssembly": "BpPatch.Runtime",
+      "hookType": "BpPatch.Runtime.Plugin.ZoomResetHooks",
+      "hookMethod": "PrepareXmlZoom",
+      "hookArgument": "this",
+      "hookPosition": "start",
+      "feature": "fix06ResetZoomOnLoad"
+    },
+    {
+      "targetAssembly": "AutomateProcessCore",
+      "typeName": "BluePrism.AutomateProcessCore.BluePrismProcess",
+      "methodName": "GetSubSheetXML",
+      "action": "injectHook",
+      "hookAssembly": "BpPatch.Runtime",
+      "hookType": "BpPatch.Runtime.Plugin.ZoomResetHooks",
+      "hookMethod": "RestoreSessionZoom",
+      "hookArgument": "this",
+      "hookPosition": "end",
+      "feature": "fix06ResetZoomOnLoad"
     }
   ]
 }

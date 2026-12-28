@@ -1,118 +1,113 @@
-# Fix 06: Zoom beim Laden eines Prozesses/Objekts auf 100 % zuruecksetzen
+# Fix 06: initialer Zoom 100 % - ohne das Prozess-XML zu aendern
 
-Datum: 28.12.2026
+Datum: 28.12.2026 (erweitert am 29.12.2026)
 Ziel: Blue Prism Enterprise 7.5.1
 Feature-Flag: `fix06ResetZoomOnLoad` (Standard: an)
 
 ## 1. Anforderung
 
-> "Neuer fix: beim laden eines Prozesses / Objekts soll der zoom auf allen pages auf 100%
-> zuruecksetzt werden."
+> "beim laden eines Prozesses / Objekts soll der zoom auf allen pages auf 100% zuruecksetzt werden"
 
-Beim Oeffnen eines Prozesses (Process Studio) oder eines Geschäftsobjekts (Object Studio)
-soll die Ansicht **immer** mit 100 % Zoom starten - und zwar auf **allen Seiten** (Subsheets),
-nicht nur auf der gerade aktiven.
+und (29.12.2026) verfeinert:
+
+> "Der initiale zoom soll weiterhin 100% sein - soll aber nicht das XML aendern."
+
+Beim Oeffnen eines Prozesses (Process Studio) oder eines Geschaeftsobjekts (Object Studio)
+soll die Ansicht immer mit **100 %** starten - auf **allen Seiten**. Der im Prozess-XML
+gespeicherte Zoomwert darf dabei **nicht** veraendert werden.
 
 ## 2. Ursache (Code-Analyse)
 
 Blue Prism speichert pro Seite den Zoom **und** die Kameraposition im Prozess-XML:
 
 - `AutomateProcessCore.BluePrismProcess` (Z. 3078): `public List<ProcessSubSheet> SubSheets`
-- `AutomateProcessCore.BluePrismProcess` (Z. 3151/3163): `Zoom` / `ZoomPercent` sind
-  reine Weiterleitungen auf `ActiveSubSheet` - der Zoom ist also **pro Seite** gespeichert.
-- `AutomateProcessCore.ProcessSubSheet` (Z. 20585/20597): `Zoom` (float) und
+- `BluePrismProcess` (Z. 3151/3163): `Zoom` / `ZoomPercent` verweisen auf `ActiveSubSheet`
+- `AutomateProcessCore.ProcessSubSheet` (Z. 20585/20597): `Zoom` (float),
   `ZoomPercent` (int, `Zoom = value * 1.25f / 100f`)
-- Serialisierung: `GetSubSheetXML` (Z. 5437 ff.) schreibt `<view>` mit `camerax`,
-  `cameray` und `zoom` in das `<subsheet>`-Element.
-- Deserialisierung: `ReadXmlSingle`-Pfad (Z. 5579 ff. bzw. 5621 ff.) liest `view/zoom`
-  wieder in `processSubSheet.Zoom` zurück.
+- Serialisierung: `BluePrismProcess.GetSubSheetXML` (Z. 5436 ff.) schreibt
+  `<view><camerax/><cameray/><zoom/>` in das `<subsheet>`-Element
+- Deserialisierung: Z. 5579 ff. bzw. 5621 ff. liest `view/zoom` zurueck
 
-Beim Laden eines Prozesses wird das XML aus der Datenbank gelesen (`ctlProcessViewer.DoOpenXML`
-bzw. `OpenProcessXML`/`TryOpenProcessXML`) - damit ist der **zuletzt gespeicherte Zoom
-jeder Seite** wieder aktiv. Wer vorher auf 400 % oder 25 % gezoomt hat, startet so in einem
+Beim Laden wird das XML aus der Datenbank gelesen - damit ist der **zuletzt gespeicherte
+Zoom jeder Seite** wieder aktiv. Wer vorher auf 400 % oder 25 % gezoomt hat, startet in einem
 unbrauchbaren Zustand.
 
-## 3. Eingriffspunkt
+## 3. Loesung: Modell vs. XML
 
-Der Hook haengt sich an `AutomateUI.ctlProcessViewer.Startup` - die Methode, die den Prozess
-laedt, die Seiten-Tabs aufbaut und die Ansicht zeichnet:
+Der Zoom wird an zwei Stellen unterschiedlich behandelt:
 
-```csharp
+| Ort | Bedeutung | Behandlung |
+|-----|-----------|------------|
+| Modell (`ProcessSubSheet.Zoom`) | was gerade angezeigt wird | wird gesetzt (100 % bzw. global) |
+| XML (`subsheet/view/zoom`) | dauerhaft gespeichert | **bleibt unveraendert** |
+
+Der Schutz des XML erfolgt an der Quelle: `BluePrismProcess.GetSubSheetXML` ist die einzige
+Stelle, die den Zoom schreibt. Dort wird per Hook der Originalwert der Seite eingesetzt und
+nach dem Schreiben wieder der Sitzungs-Zoom hergestellt.
+
+## 4. Eingriffspunkte
+
+### 4.1 Startzoom (AutomateUI)
+
+`ctlProcessViewer.Startup` - die Methode, die den Prozess laedt, die Seiten-Tabs aufbaut und
+die Ansicht zeichnet:
+
+`@``csharp
 // ctlProcessViewer.Startup (Ende der Methode)
 mbLoaded = true;
 UpdateSheetTabs();          // <- Hook wird direkt danach eingefuegt
 UpdateStartParamsEnabled(Guid.Empty);
 InvalidateView();           // erste Zeichnung mit dem neuen Zoom
 mProcess.ResetChanged();    // dirty-Flag wird anschliessend zurueckgesetzt
-```
+`@``
 
-Der Hook laeuft damit **nach** dem Laden des Prozesses und **vor** der ersten Zeichnung -
-der erste sichtbare Frame ist bereits bei 100 %. Weil `ResetChanged()` danach folgt,
-erzeugt das Zuruecksetzen kein "ungespeicherte Aenderungen"-Hinweis.
+Der Hook laeuft **nach** dem Laden, aber **vor** der ersten Zeichnung - der erste sichtbare
+Frame ist bereits bei 100 %. Weil `ResetChanged()` danach folgt, entsteht kein
+"ungespeicherte Aenderungen"-Hinweis.
 
-Die Regel im Patch-Plan (`patches/fix-06-reset-zoom-on-load/patch.json`):
+### 4.2 XML-Schutz (AutomateProcessCore)
 
-```json
+`BluePrismProcess.GetSubSheetXML(XmlDocument, ProcessSubSheet)` (private) - die einzige
+Stelle, die den Zoom ins XML schreibt:
+
+`@``csharp
+private XmlElement GetSubSheetXML(XmlDocument xmlDocument, ProcessSubSheet sheet)
 {
-  "targetAssembly": "AutomateUI",
-  "typeName": "AutomateUI.ctlProcessViewer",
-  "methodName": "Startup",
-  "action": "injectHook",
-  "hookAssembly": "BpPatch.Runtime",
-  "hookType": "BpPatch.Runtime.Plugin.ZoomResetHooks",
-  "hookMethod": "ResetZoomOnLoad",
-  "hookArgument": "this",
-  "hookPosition": "aftercall",
-  "hookAfterMethod": "UpdateSheetTabs",
-  "feature": "fix06ResetZoomOnLoad"
+    // <- PrepareXmlZoom: setzt alle Seiten auf ihre Originalwerte (aus dem XML)
+    ...
+    BPUtil.AppendTextElement(xmlElement2, "zoom", XmlConvert.ToString(sheet.Zoom));
+    ...
+    // <- RestoreSessionZoom: setzt alle Seiten wieder auf den Sitzungs-Zoom
+    return xmlElement;
 }
-```
+`@``
 
-Hinweis: `Startup` gibt es in zwei Ueberladungen. Die 3-Parameter-Variante (`Startup(mode, xml, id, ref ok)`)
-ruft nur die grosse Variante auf und enthält selbst keinen `UpdateSheetTabs`-Aufruf - der Patch-Engine
-meldet fuer sie "Aufruf UpdateSheetTabs nicht gefunden" und ueberspringt sie. Die Hook-Injektion
-sitzt damit nur in der grossen Variante, die beide Aufrufpfade abdeckt.
+Damit bleibt das XML unveraendert - egal ob gespeichert, automatisch gesichert oder ein
+Undo-Snapshot erzeugt wird (alle drei Wege laufen ueber `GenerateXML`).
 
-## 4. Der Hook `ZoomResetHooks.ResetZoomOnLoad(object viewer)`
+## 5. Der Hook `ZoomResetHooks`
 
-1. Feature-Flag `fix06ResetZoomOnLoad` pruefen (zusaetzlich zur Patch-Zeit).
-2. Zielwert aus der zentralen Config: `editorZoom.percent` (Standard 100).
-3. `viewer.Process` (public property `BluePrismProcess Process` an `ctlProcessViewer`) holen.
-4. `Process.SubSheets` (public `List<ProcessSubSheet>`) durchlaufen und fuer jede Seite
-   `ZoomPercent` auf den Zielwert setzen. `ZoomPercent` ist ein `int`-Property mit Setter -
-   die Umrechnung in `Zoom` (`* 1.25f / 100f`) macht Blue Prism selbst.
-5. Optional `editorZoom.resetCamera` (Standard `false`): `CameraX`/`CameraY` der Seiten
-   auf 0 setzen. Standardmaessig aus, weil die Kamera die Position im Diagram beschreibt
-   und das Zuruecksetzen den Blickpunkt verschiebt.
-6. Logzeile: `ZoomReset.Zoom auf 100 % gesetzt: Seiten=<n>`.
+| Methode | Assembly/Ort | Aufgabe |
+|---------|--------------|---------|
+| `ResetZoomOnLoad(viewer)` | ctlProcessViewer.Startup | sichert die XML-Zoomwerte, setzt alle Seiten auf 100 % |
+| `PrepareXmlZoom(process)` | GetSubSheetXML (start) | setzt die Originalwerte fuer das XML |
+| `RestoreSessionZoom(process)` | GetSubSheetXML (end) | stellt den Sitzungs-Zoom wieder her |
 
-Da `ZoomPercent` pro Seite gesetzt wird, ist **jede** Seite betroffen - auch Seiten, die
-erst spaeter angeklickt werden. Das ist der Punkt "auf allen pages".
-
-## 5. Nebenwirkungen (bewusst)
-
-- **Der Zoom wird mitgespeichert.** `GetSubSheetXML` schreibt `view/zoom` bei jedem Speichern
-  des Prozesses mit. Nach diesem Fix steht im Prozess-XML also 100 % - die Ausgangsbasis ist
-  damit dauerhaft 100 % und nicht mehr der letzte Zoom des Benutzers. Das ist die gewuenschte
-  Wirkung ("Zoom soll zurueckgesetzt werden").
-- **Kamera bleibt erhalten** (Standard). Die Kamera ist eine Weltkoordinate und wird durch
-  `UpdateScrollbars` auf den sichtbaren Bereich begrenzt - der Prozess bleibt also an der
-  richtigen Stelle.
-- **Kein dirty-Flag**: `ResetChanged()` laeuft in `Startup` nach dem Hook.
-- Gilt fuer **Prozesse und Objekte** (beide nutzen `ctlProcessViewer.Startup`) und damit auch
-  fuer den Vergleichs-Dialog (`frmProcessComparison` startet ebenfalls ueber `Startup`).
+Die Originalwerte liegen in einer `ConditionalWeakTable` (Seite -> Zoom), die Sitzung in einer
+zweiten (Prozess -> Prozent). Beide werden beim Laden beziehungsweise beim Zoomwechsel gepflegt.
 
 ## 6. Konfiguration
 
 Abschnitt `editorZoom` in `bp-patch.config.json` (neben dem Launcher):
 
-```json
+`@``json
 "editorZoom": {
-  "_comment": "Fix 06: Zoom beim Laden eines Prozesses/Objekts zuruecksetzen.",
+  "_comment": "Fix 06/07: Zoom beim Laden eines Prozesses/Objekts.",
   "percent": 100,
-  "resetCamera": false
+  "resetCamera": false,
+  "applyToAllPages": true
 }
-```
+`@``
 
 Feature-Flag `features.fix06ResetZoomOnLoad` (Standard `true`): ist es aus, wird die
 Patch-Regel gar nicht erst angewendet (Originalcode bleibt) und der Hook prueft das Flag
@@ -120,13 +115,11 @@ zusaetzlich zur Laufzeit.
 
 ## 7. Verifikation
 
-- Statisch: Patch-Engine meldet `injectHook AutomateUI.ctlProcessViewer.Startup ->
-  BpPatch.Runtime.Plugin.ZoomResetHooks.ResetZoomOnLoad (aftercall UpdateSheetTabs, this)`.
-- Rauchtest: `IL von Startup enthaelt den Hook-Aufruf` und
-  `JIT-Compile von Startup erfolgreich`; zusaetzlich `Zoom-Hook ResetZoomOnLoad vorhanden`
-  und `Zoom-Hook toleriert null-Eingabe`.
-- Feature-Flag-Test: `fix06ResetZoomOnLoad: false` -> `Regeln aus ...: 17` (Regel faellt weg),
-  mit `true` -> 18 Regeln.
+- Patch-Engine: `injectHook AutomateUI.ctlProcessViewer.Startup -> ZoomResetHooks.ResetZoomOnLoad`
+  und `injectHook BluePrism.AutomateProcessCore.BluePrismProcess.GetSubSheetXML -> PrepareXmlZoom / RestoreSessionZoom`
+- Shadow-Pruefung: `PRUEFUNG OK: AutomateProcessCore.dll im Shadow entspricht der gepatchten Fassung`
+- Rauchtest: `IL von GetSubSheetXML enthaelt beide Zoom-Hooks`, `JIT-Compile von GetSubSheetXML erfolgreich`
+- Feature-Flag-Test: `fix06ResetZoomOnLoad: false` -> 18 Regeln (die drei Zoom-XML-Regeln fallen weg),
+  alle Flags an -> 21 Regeln.
 - **Offen**: der GUI-Nachweis im echten Studio (Prozess mit gespeichertem Zoom > 100 % oeffnen,
-  Zoom muss 100 % zeigen). Der UI-Automat oeffnet den Process Studio in dieser Installation
-  nicht (siehe `specs/fix-04-editor-toolbar-layout.md`) - der Nachweis erfolgt manuell.
+  Zoom muss 100 % zeigen; danach speichern und pruefen, dass das XML unveraendert bleibt).

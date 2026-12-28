@@ -1,0 +1,17 @@
+{
+  "rules": [
+    {
+      "targetAssembly": "AutomateUI",
+      "typeName": "AutomateUI.ctlProcessViewer",
+      "methodName": "DoZoom",
+      "action": "injectHook",
+      "hookAssembly": "BpPatch.Runtime",
+      "hookType": "BpPatch.Runtime.Plugin.ZoomResetHooks",
+      "hookMethod": "ApplyZoomToAllPages",
+      "hookArgument": "this",
+      "hookPosition": "aftercall",
+      "hookAfterMethod": "InvalidateView",
+      "feature": "fix07GlobalZoom"
+    }
+  ]
+}

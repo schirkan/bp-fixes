@@ -54,6 +54,9 @@ namespace BpPatch.Runtime
 
         [DataMember(Name = "fix06ResetZoomOnLoad", EmitDefaultValue = false)]
         public bool? Fix06ResetZoomOnLoad { get; set; }
+
+        [DataMember(Name = "fix07GlobalZoom", EmitDefaultValue = false)]
+        public bool? Fix07GlobalZoom { get; set; }
     }
 
     /// <summary>
@@ -150,6 +153,7 @@ namespace BpPatch.Runtime
         public const string Fix04 = "fix04EditorToolbarLayout";
         public const string Fix05 = "fix05NoStudioRefreshOnEditorClose";
         public const string Fix06 = "fix06ResetZoomOnLoad";
+        public const string Fix07 = "fix07GlobalZoom";
 
         private static BpPatchConfigData _data;
         private static bool _loaded;
@@ -235,6 +239,7 @@ namespace BpPatch.Runtime
                 case Fix04: value = features.Fix04EditorToolbarLayout; break;
                 case Fix05: value = features.Fix05NoStudioRefreshOnEditorClose; break;
                 case Fix06: value = features.Fix06ResetZoomOnLoad; break;
+                case Fix07: value = features.Fix07GlobalZoom; break;
                 default: return true;
             }
             return value ?? true;

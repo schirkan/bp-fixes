@@ -253,6 +253,16 @@ aus, speichert fensterabhaengige Pixelkoordinaten und ueberschreibt die Skills-L
 Oeffnen ohnehin. Die neue Initialisierung ist deshalb bewusst sessionweise und schlaegt gespeicherte
 Positionen.
 
+## 2026-12-29 - Fix 07: Zoom global pro Prozess, XML unangetastet
+Der Zoom liegt pro Seite im Prozess-XML. Gefordert wurde: (a) ein eingestellter Zoom gilt fuer
+alle Seiten, (b) der im XML gespeicherte Zoom darf sich nicht aendern. Umgesetzt wird das ueber
+das Modell (Zoom wird auf allen Subsheets gesetzt) plus einen XML-Schutz in
+`BluePrismProcess.GetSubSheetXML` - der einzigen Stelle, die den Zoom schreibt. Da dort der
+Originalwert kurzzeitig eingesetzt und danach der Sitzungs-Zoom wiederhergestellt wird, bleibt
+das XML unveraendert - fuer Speichern, Autosave und Undo-Snapshots gleichermassen. Damit wird
+AutomateProcessCore als dritte gepatchte Assembly noetig; der Shadow-Mechanismus und die
+Binding-Redirects tragen das unveraendert (PRUEFUNG OK).
+
 ## 2026-12-28 - Fix 06: Eingriff in ctlProcessViewer.Startup statt in die Prozessdaten
 Der Zoom liegt pro Seite im Prozess-XML (`subsheet/view/zoom`) und wird beim Laden wiederhergestellt.
 Statt die Persistenz zu entfernen (das wuerde das Prozess-XML und damit die Freigabeversion
