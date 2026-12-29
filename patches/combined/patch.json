@@ -252,6 +252,18 @@
       "hookPosition": "aftercall",
       "hookAfterMethod": "InvalidateView",
       "feature": "fix07GlobalZoom"
+    },
+    {
+      "targetAssembly": "AutomateUI",
+      "typeName": "AutomateUI.frmApplication",
+      "methodName": "OnShown",
+      "action": "injectHook",
+      "hookAssembly": "BpPatch.Runtime",
+      "hookType": "BpPatch.Runtime.Plugin.ShortcutHooks",
+      "hookMethod": "EnableCtrlWheelTabSwitch",
+      "hookArgument": "this",
+      "hookPosition": "start",
+      "feature": "fix08CtrlWheelTabSwitch"
     }
   ]
 }

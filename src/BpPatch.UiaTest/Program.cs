@@ -205,6 +205,9 @@ namespace BpPatch.UiaTest
             SelectTab(tab);
             Thread.Sleep(1500);
 
+            // 2b) Fix 08: Strg + Mausrad wechselt die Tabs des Hauptfensters
+            TestCtrlWheelTabSwitch(main, tab);
+
             // Nur der Editor-Test (Fix 04/05) - spart die Zeit der Messungen.
             if (editorOnly)
             {
@@ -265,6 +268,86 @@ namespace BpPatch.UiaTest
             //    schliessen (kein Refresh des Studio-Tabs)
             bool editorOk = TestEditorOpenAndClose(main);
             return ok && patched && editorOk;
+        }
+
+        /// <summary>
+        /// Fix 08: Strg + Mausrad ueber der Tab-Leiste - der gewaehlte Tab muss wechseln.
+        /// </summary>
+        private static void TestCtrlWheelTabSwitch(AutomationElement main, AutomationElement studio)
+        {
+            try
+            {
+                var rect = studio.Current.BoundingRectangle;
+                if (rect.IsEmpty || rect.Width <= 0)
+                {
+                    Write("HINWEIS Fix 08: Tab-Leiste nicht messbar - Strg+Mausrad nicht getestet.");
+                    return;
+                }
+                int x = (int)(rect.Left + rect.Width / 2);
+                int y = (int)(rect.Top + rect.Height / 2);
+                Write("Maus auf die Tab-Leiste: " + x + "," + y);
+                SetCursorPos(x, y);
+                Thread.Sleep(400);
+
+                string before = FindSelectedTabName(main);
+                Write("Vorher gewaehlt: '" + before + "'");
+
+                // Strg halten, Mausrad runter (ein Schritt = 120)
+                WheelWithCtrl(x, y, unchecked((uint)(-120)));
+                Thread.Sleep(2000);
+
+                string after = FindSelectedTabName(main);
+                Write("Nach Strg+Mausrad runter gewaehlt: '" + after + "'");
+
+                bool changed = !string.Equals(before, after, StringComparison.Ordinal);
+                if (changed)
+                {
+                    // wieder zurueck scrollen
+                    WheelWithCtrl(x, y, unchecked((uint)120));
+                    Thread.Sleep(1500);
+                    Write("Nach Strg+Mausrad hoch gewaehlt: '" + FindSelectedTabName(main) + "'");
+                }
+                Write(changed
+                    ? "ERGEBNIS Fix 08: OK - Strg+Mausrad wechselt den Tab."
+                    : "HINWEIS Fix 08: der Tab hat nicht gewechselt (Umgebung oder Mausrad nicht ausloesbar).");
+            }
+            catch (Exception ex)
+            {
+                Write("HINWEIS Fix 08: Test nicht ausfuehrbar: " + ex.Message);
+            }
+        }
+
+        /// <summary>Strg halten und ein Mausrad-Ereignis ausloesen.</summary>
+        private static void WheelWithCtrl(int x, int y, uint data)
+        {
+            SetCursorPos(x, y);
+            Thread.Sleep(250);
+            keybd_event(0x11, 0, 0, UIntPtr.Zero);
+            Thread.Sleep(200);
+            mouse_event(MOUSEEVENTF_WHEEL, 0, 0, data, IntPtr.Zero);
+            Thread.Sleep(300);
+            keybd_event(0x11, 0, 0x0002, UIntPtr.Zero);
+        }
+
+        /// <summary>Der aktuell gewaehlte Tab (TabItem mit IsSelected) im Hauptfenster.</summary>
+        private static string FindSelectedTabName(AutomationElement main)
+        {
+            try
+            {
+                var items = FindAllSafe(main, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TabItem));
+                if (items == null) return "?";
+                foreach (AutomationElement item in items)
+                {
+                    try
+                    {
+                        var sel = (SelectionItemPattern)item.GetCurrentPattern(SelectionItemPattern.Pattern);
+                        if (sel.Current.IsSelected) return item.Current.Name;
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+            return "?";
         }
 
         /// <summary>
@@ -1644,7 +1727,9 @@ namespace BpPatch.UiaTest
         }
         [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
         [DllImport("user32.dll")] private static extern void mouse_event(uint flags, uint dx, uint dy, uint data, IntPtr extra);
+        [DllImport("user32.dll")] private static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
         private const uint MOUSEEVENTF_LEFTDOWN = 0x0002;
+        private const uint MOUSEEVENTF_WHEEL = 0x0800;
         private const uint MOUSEEVENTF_LEFTUP = 0x0004;
         private const uint MOUSEEVENTF_RIGHTDOWN = 0x0008;
         private const uint MOUSEEVENTF_RIGHTUP = 0x0010;

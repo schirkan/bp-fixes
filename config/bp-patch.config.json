@@ -7,7 +7,8 @@
     "fix04EditorToolbarLayout": true,
     "fix05NoStudioRefreshOnEditorClose": true,
     "fix06ResetZoomOnLoad": true,
-    "fix07GlobalZoom": true
+    "fix07GlobalZoom": true,
+    "fix08CtrlWheelTabSwitch": true
   },
   "editorToolbars": {
     "_comment": "Fix 04: neue Initialisierung der Editor-Toolbars beim Oeffnen des Editorfensters.",
@@ -51,5 +52,12 @@
     "percent": 100,
     "resetCamera": false,
     "applyToAllPages": true
+  },
+  "editorShortcuts": {
+    "_comment": "Fix 08: Strg+Mausrad wechselt die Pages im Editor-Tabcontrol bzw. die Tabs des Hauptfensters. Shift+Mausrad zoomt, Alt+Mausrad bewegt die Kamera horizontal.",
+    "ctrlWheelSwitchesTabs": true,
+    "ctrlWheelSwitchesEditorPages": true,
+    "shiftWheelZooms": true,
+    "altWheelCameraHorizontal": true
   }
 }

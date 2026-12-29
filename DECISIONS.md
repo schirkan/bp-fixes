@@ -253,6 +253,17 @@ aus, speichert fensterabhaengige Pixelkoordinaten und ueberschreibt die Skills-L
 Oeffnen ohnehin. Die neue Initialisierung ist deshalb bewusst sessionweise und schlaegt gespeicherte
 Positionen.
 
+## 2026-12-29 - Fix 08: Mausradbelegung neu - Strg wechselt Pages, Shift zoomt
+Annahme "Strg + Mausrad ist unbelegt" war nicht korrekt: im Editor belegt Strg den Zoom,
+Shift die Kamera horizontal. Umgesetzt wird deshalb eine neue Belegung: Strg + Mausrad
+wechselt die Pages im Tabcontrol des Editors (bzw. die Tabs im Hauptfenster), Shift + Mausrad
+zoomt, Alt + Mausrad bewegt die Kamera horizontal. Umsetzung ueber einen MessageFilter
+(WM_MOUSEWHEEL) statt ueber einen Eingriff in `ctlProcessViewer.OnMouseWheel`: der Filter sieht
+die Nachricht vor allen Controls, schluckt sie bei Bedarf und kann den Seitenwechsel ueber
+`tcPages.SelectedIndex` ausloesen - damit laeuft die Original-Logik des Viewers
+(aktive Seite setzen, Startparameter, Neuzeichnen). Der Zoom wandert auf Shift, damit die
+Bedienung der Erwartung entspricht und `ctrlWheelInCanvas` als Einzel-Schalter entfallen kann.
+
 ## 2026-12-29 - Fix 07: Zoom global pro Prozess, XML unangetastet
 Der Zoom liegt pro Seite im Prozess-XML. Gefordert wurde: (a) ein eingestellter Zoom gilt fuer
 alle Seiten, (b) der im XML gespeicherte Zoom darf sich nicht aendern. Umgesetzt wird das ueber

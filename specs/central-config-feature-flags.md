@@ -94,3 +94,15 @@ Damit ist "Fix aus" wirklich "Originalzustand" - auf beiden Ebenen.
 - Wirkt beim naechsten Start ueber `BpLauncher.exe` (Patch-Vorbereitung + Laufzeit).
 - Der Build legt die Vorlage nur an, wenn die Datei noch nicht existiert -
   eigene Werte bleiben dadurch erhalten.
+
+## 7. Abschnitt `editorShortcuts` (Fix 08)
+
+| Schluessel | Standard | Bedeutung |
+|------------|----------|-----------|
+| `ctrlWheelSwitchesTabs` | true | Strg + Mausrad wechselt die Tabs des Hauptfensters |
+| `ctrlWheelSwitchesEditorPages` | true | Strg + Mausrad wechselt die Pages im Editor-Tabcontrol |
+| `shiftWheelZooms` | true | Shift + Mausrad zoomt im Editor-Canvas |
+| `altWheelCameraHorizontal` | true | Alt + Mausrad bewegt die Kamera horizontal |
+
+Der frueher vorhandene Schluessel `ctrlWheelInCanvas` (`zoom`/`tabs`/`ignore`) ist
+entfallen - die Belegung wird jetzt ueber die drei getrennten Schalter gesteuert.

@@ -61,6 +61,9 @@ eigenen Launcher bzw. eine Shadow-Anwendungsbasis.
 - **Fix 06**: Zoom-Reset beim Laden ohne XML-Aenderung (Hooks in `ctlProcessViewer.Startup` und
   `BluePrismProcess.GetSubSheetXML` in AutomateProcessCore, Feature `fix06ResetZoomOnLoad`, Config `editorZoom.percent`).
 - **Fix 07**: ein Zoom gilt fuer alle Seiten (Hook in `ctlProcessViewer.DoZoom`, Feature `fix07GlobalZoom`).
+- **Fix 08**: Strg + Mausrad wechselt die Pages im Editor-Tabcontrol (Hook `ShortcutHooks.EnableCtrlWheelTabSwitch`
+  in `frmApplication.OnShown`, MessageFilter auf WM_MOUSEWHEEL, Feature `fix08CtrlWheelTabSwitch`,
+  Config `editorShortcuts`). Neue Belegung: Strg = Seitenwechsel/Tabs, Shift = Zoom, Alt = Kamera horizontal.
 - Offen: belastbarer Fix-01-Messvergleich (Testfilter muss Knoten treffen), Fix 03 Messung,
   Zielsysteme, Deployment-Skript, GUI-Nachweis fuer Fix 04/05
 
@@ -87,6 +90,7 @@ eigenen Launcher bzw. eine Shadow-Anwendungsbasis.
 - `specs/fix-04-editor-toolbar-layout.md` - Analyse (Abschnitte 1-8) + Umsetzung (Abschnitt 9) der Editor-Toolbars (Fix 04)
 - `specs/fix-05-editor-close-studio-refresh.md` - Analyse und Umsetzung "Schliessen ohne Studio-Refresh" (Fix 05)
 - `specs/central-config-feature-flags.md` - zentrale Config mit Feature-Flags fuer alle Fixes
+- `specs/fix-08-ctrl-wheel-tab-switch.md` - Mausradbelegung: Strg wechselt die Pages (Fix 08)
 - `config/bp-patch.config.json` - Vorlage der zentralen Config (wird beim Build nach `artifacts/patchdir` kopiert)
 - `src/BpPatch.Runtime` - Patch-Engine, Resolver, Shadow-Bauer, Bootstrapper
 - `src/BpLauncher` - Launcher (startet BP in AppDomain mit Shadow-Basis)

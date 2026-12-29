@@ -270,6 +270,7 @@ namespace BpPatch.Test
             var workQueueType = patched.GetType("AutomateUI.ctlWorkQueueManagement", true);
             var processType = patched.GetType("AutomateUI.frmProcess", true);
             var processViewerType = patched.GetType("AutomateUI.ctlProcessViewer", true);
+            var applicationType = patched.GetType("AutomateUI.frmApplication", true);
             foreach (var entry in new[]
             {
                 new { Type = groupTreeControl, Name = "aql" },
@@ -288,6 +289,8 @@ namespace BpPatch.Test
                 new { Type = processViewerType, Name = "Startup" },
                 // Fix 07: ein Zoom gilt fuer alle Seiten
                 new { Type = processViewerType, Name = "DoZoom" },
+                // Fix 08: Strg + Mausrad wechselt die Tabs des Hauptfensters
+                new { Type = applicationType, Name = "OnShown" },
             })
             {
                 var name = entry.Name;

@@ -28,6 +28,9 @@ namespace BpPatch.Runtime
         [DataMember(Name = "editorZoom", EmitDefaultValue = false)]
         public EditorZoomConfig EditorZoom { get; set; }
 
+        [DataMember(Name = "editorShortcuts", EmitDefaultValue = false)]
+        public EditorShortcutConfig EditorShortcuts { get; set; }
+
         /// <summary>Freitext fuer Kommentare in der Config-Datei (wird nicht ausgewertet).</summary>
         [DataMember(Name = "_comment", EmitDefaultValue = false)]
         public string Comment { get; set; }
@@ -57,6 +60,9 @@ namespace BpPatch.Runtime
 
         [DataMember(Name = "fix07GlobalZoom", EmitDefaultValue = false)]
         public bool? Fix07GlobalZoom { get; set; }
+
+        [DataMember(Name = "fix08CtrlWheelTabSwitch", EmitDefaultValue = false)]
+        public bool? Fix08CtrlWheelTabSwitch { get; set; }
     }
 
     /// <summary>
@@ -96,6 +102,48 @@ namespace BpPatch.Runtime
         public string Comment { get; set; }
     }
 
+    /// <summary>
+    /// Fix 08: Tastenkuerzel und Mausrad-Belegung.
+    ///
+    /// Vorher (Original):
+    ///   Strg + Mausrad  -> Zoom im Editor-Canvas
+    ///   Shift + Mausrad -> Kamera horizontal
+    ///   Mausrad         -> Kamera vertikal
+    ///
+    /// Nachher (Fix 08):
+    ///   Strg + Mausrad  -> Seitenwechsel (Pages im Editor-Tabcontrol) bzw.
+    ///                      Tabs im Hauptfenster
+    ///   Shift + Mausrad -> Zoom im Editor-Canvas
+    ///   Alt + Mausrad   -> Kamera horizontal im Editor-Canvas
+    /// </summary>
+    [DataContract]
+    public class EditorShortcutConfig
+    {
+        /// <summary>Strg + Mausrad wechselt die Tabs des Hauptfensters (Standard: true).</summary>
+        [DataMember(Name = "ctrlWheelSwitchesTabs", EmitDefaultValue = false)]
+        public bool? CtrlWheelSwitchesTabs { get; set; }
+
+        /// <summary>
+        /// Strg + Mausrad wechselt im Prozess-/Objekt-Editor die Pages im
+        /// Tabcontrol (Standard: true).
+        /// </summary>
+        [DataMember(Name = "ctrlWheelSwitchesEditorPages", EmitDefaultValue = false)]
+        public bool? CtrlWheelSwitchesEditorPages { get; set; }
+
+        /// <summary>Shift + Mausrad zoomt im Editor-Canvas (Standard: true).</summary>
+        [DataMember(Name = "shiftWheelZooms", EmitDefaultValue = false)]
+        public bool? ShiftWheelZooms { get; set; }
+
+        /// <summary>
+        /// Alt + Mausrad bewegt die Kamera horizontal im Editor-Canvas
+        /// (Standard: true).
+        /// </summary>
+        [DataMember(Name = "altWheelCameraHorizontal", EmitDefaultValue = false)]
+        public bool? AltWheelCameraHorizontal { get; set; }
+
+        [DataMember(Name = "_comment", EmitDefaultValue = false)]
+        public string Comment { get; set; }
+    }
     /// <summary>
     /// Fix 06: Zoom beim Laden eines Prozesses/Objekts zuruecksetzen.
     /// </summary>
@@ -154,6 +202,7 @@ namespace BpPatch.Runtime
         public const string Fix05 = "fix05NoStudioRefreshOnEditorClose";
         public const string Fix06 = "fix06ResetZoomOnLoad";
         public const string Fix07 = "fix07GlobalZoom";
+        public const string Fix08 = "fix08CtrlWheelTabSwitch";
 
         private static BpPatchConfigData _data;
         private static bool _loaded;
@@ -240,6 +289,7 @@ namespace BpPatch.Runtime
                 case Fix05: value = features.Fix05NoStudioRefreshOnEditorClose; break;
                 case Fix06: value = features.Fix06ResetZoomOnLoad; break;
                 case Fix07: value = features.Fix07GlobalZoom; break;
+                case Fix08: value = features.Fix08CtrlWheelTabSwitch; break;
                 default: return true;
             }
             return value ?? true;
@@ -271,6 +321,24 @@ namespace BpPatch.Runtime
             var cfg = Current.EditorZoom;
             if (cfg == null || !cfg.ResetCamera.HasValue) return false;
             return cfg.ResetCamera.Value;
+        }
+
+        /// <summary>Der Wert eines Shortcut-Flags oder der angegebene Default.</summary>
+        public static bool GetShortcutFlag(Func<EditorShortcutConfig, bool?> selector, bool defaultValue)
+        {
+            var cfg = Current.EditorShortcuts;
+            if (cfg == null) return defaultValue;
+            var value = selector(cfg);
+            return value ?? defaultValue;
+        }
+
+        /// <summary>Der Wert eines Shortcut-Text-Flags oder der angegebene Default.</summary>
+        public static string GetShortcutFlag(Func<EditorShortcutConfig, string> selector, string defaultValue)
+        {
+            var cfg = Current.EditorShortcuts;
+            if (cfg == null) return defaultValue;
+            var value = selector(cfg);
+            return string.IsNullOrEmpty(value) ? defaultValue : value;
         }
 
         public static void Log(string message)

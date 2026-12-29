@@ -48,6 +48,7 @@ Naming: YYYY-MM-DD-<kurzname>/
 | `fix-05-editor-close-studio-refresh/` | Fix 05 (Schliessen ohne Refresh des Studio-Tabs) |
 | `fix-06-reset-zoom-on-load/` | Fix 06 (Startzoom 100 %, ohne das XML zu aendern) |
 | `fix-07-global-zoom/` | Fix 07 (ein Zoom gilt fuer alle Seiten) |
+| `fix-08-ctrl-wheel-tab-switch/` | Fix 08 (Strg + Mausrad wechselt die Pages im Editor) |
 | `fix-04-window-title-marker/` | historischer Name - enthaelt den Fenstertitel-Marker (jetzt in `combined/`) |
 | `demo-trace/` | Nachweis-Harness (Methodenaufruf protokollieren) |
 
