@@ -577,6 +577,9 @@ namespace BpTools
                 var times = new List<int>();
                 foreach (string line in File.ReadAllLines(file))
                 {
+                    // Nur die Filterlauf-Zeilen zaehlen - der Patch-Log enthaelt auch
+                    // ControlRoomPerf-Zeilen, die sonst das Ergebnis verfaelschen.
+                    if (!line.Contains("StudioFilterPerf.")) continue;
                     int idx = line.IndexOf("Dauer=", StringComparison.Ordinal);
                     if (idx < 0) continue;
                     int start = idx + 6;

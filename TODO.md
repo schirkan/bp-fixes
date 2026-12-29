@@ -121,6 +121,17 @@
       Shadow gebaut, `PRUEFUNG OK` fuer alle drei gepatchten Assemblies, Exit-Code 0.
 - [x] **Demo-Modus verifiziert**: `BpTools.exe run --plan demo` -> `DEMO | IsUnicode=False |
       GEPATCHT | loc=...shadow...Internationalisation.dll`.
+- [x] **`BpTools.exe measure` verifiziert** (29.12.2026, 19:02-19:21, interaktive Sitzung):
+      zwei komplette Laeufe (optimiert / Baseline ueber den Originalpfad). Filterlauf `system`,
+      3 Treffer / 7 Knoten:
+      - optimiert (Fix 01): 396 ms (erster Lauf inkl. Aufbau), 60 ms, 66 ms -> Median 66 ms
+      - Baseline (Originalpfad): 616 ms, 57 ms, 53 ms -> Median 57 ms
+      Der Baseline-Pfad ist im Log nachweisbar: `StudioFilterPerf.Baseline (Originalpfad) ...
+      'system' Knoten=7 Dauer=53 ms`.
+      Wie erwartet bei 7 Knoten kein messbarer Unterschied - der Effekt wird erst bei vielen
+      Prozessen/Berechtigungen sichtbar (Zielsystem mit 200 Queues fehlt noch).
+      Bug dabei gefunden und behoben: die Auswertung in `BpTools measure` zaehlte auch die
+      `ControlRoomPerf`-Zeilen - jetzt werden nur `StudioFilterPerf`-Zeilen ausgewertet.
 - [x] **GUI-Test ueber `BpTools.exe uia-test` verifiziert** (29.12.2026, 18:52-19:01, interaktive Sitzung):
       Anmeldung, Studio-Tab, Filterlauf, Control Room und System-Tab liefen durch,
       `ERGEBNIS: OK - der Filterwert hat den Tabwechsel ueberlebt`, Exit-Code 0.
