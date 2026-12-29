@@ -260,10 +260,10 @@
       "action": "injectHook",
       "hookAssembly": "BpPatch.Runtime",
       "hookType": "BpPatch.Runtime.Plugin.ShortcutHooks",
-      "hookMethod": "EnableCtrlWheelTabSwitch",
+      "hookMethod": "EnableShiftWheelTabSwitch",
       "hookArgument": "this",
       "hookPosition": "start",
-      "feature": "fix08CtrlWheelTabSwitch"
+      "feature": "fix08ShiftWheelTabSwitch"
     }
   ]
 }

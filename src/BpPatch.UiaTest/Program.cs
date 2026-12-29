@@ -205,8 +205,8 @@ namespace BpPatch.UiaTest
             SelectTab(tab);
             Thread.Sleep(1500);
 
-            // 2b) Fix 08: Strg + Mausrad wechselt die Tabs des Hauptfensters
-            TestCtrlWheelTabSwitch(main, tab);
+            // 2b) Fix 08: Shift + Mausrad wechselt die Tabs des Hauptfensters
+            TestShiftWheelTabSwitch(main, tab);
 
             // Nur der Editor-Test (Fix 04/05) - spart die Zeit der Messungen.
             if (editorOnly)
@@ -271,9 +271,9 @@ namespace BpPatch.UiaTest
         }
 
         /// <summary>
-        /// Fix 08: Strg + Mausrad ueber der Tab-Leiste - der gewaehlte Tab muss wechseln.
+        /// Fix 08: Shift + Mausrad ueber der Tab-Leiste - der gewaehlte Tab muss wechseln.
         /// </summary>
-        private static void TestCtrlWheelTabSwitch(AutomationElement main, AutomationElement studio)
+        private static void TestShiftWheelTabSwitch(AutomationElement main, AutomationElement studio)
         {
             try
             {
@@ -292,23 +292,23 @@ namespace BpPatch.UiaTest
                 string before = FindSelectedTabName(main);
                 Write("Vorher gewaehlt: '" + before + "'");
 
-                // Strg halten, Mausrad runter (ein Schritt = 120)
-                WheelWithCtrl(x, y, unchecked((uint)(-120)));
+                // Shift halten, Mausrad runter (ein Schritt = 120)
+                WheelWithShift(x, y, unchecked((uint)(-120)));
                 Thread.Sleep(2000);
 
                 string after = FindSelectedTabName(main);
-                Write("Nach Strg+Mausrad runter gewaehlt: '" + after + "'");
+                Write("Nach Shift+Mausrad runter gewaehlt: '" + after + "'");
 
                 bool changed = !string.Equals(before, after, StringComparison.Ordinal);
                 if (changed)
                 {
                     // wieder zurueck scrollen
-                    WheelWithCtrl(x, y, unchecked((uint)120));
+                    WheelWithShift(x, y, unchecked((uint)120));
                     Thread.Sleep(1500);
-                    Write("Nach Strg+Mausrad hoch gewaehlt: '" + FindSelectedTabName(main) + "'");
+                    Write("Nach Shift+Mausrad hoch gewaehlt: '" + FindSelectedTabName(main) + "'");
                 }
                 Write(changed
-                    ? "ERGEBNIS Fix 08: OK - Strg+Mausrad wechselt den Tab."
+                    ? "ERGEBNIS Fix 08: OK - Shift+Mausrad wechselt den Tab."
                     : "HINWEIS Fix 08: der Tab hat nicht gewechselt (Umgebung oder Mausrad nicht ausloesbar).");
             }
             catch (Exception ex)
@@ -317,16 +317,16 @@ namespace BpPatch.UiaTest
             }
         }
 
-        /// <summary>Strg halten und ein Mausrad-Ereignis ausloesen.</summary>
-        private static void WheelWithCtrl(int x, int y, uint data)
+        /// <summary>Shift halten und ein Mausrad-Ereignis ausloesen.</summary>
+        private static void WheelWithShift(int x, int y, uint data)
         {
             SetCursorPos(x, y);
             Thread.Sleep(250);
-            keybd_event(0x11, 0, 0, UIntPtr.Zero);
+            keybd_event(0x10, 0, 0, UIntPtr.Zero);
             Thread.Sleep(200);
             mouse_event(MOUSEEVENTF_WHEEL, 0, 0, data, IntPtr.Zero);
             Thread.Sleep(300);
-            keybd_event(0x11, 0, 0x0002, UIntPtr.Zero);
+            keybd_event(0x10, 0, 0x0002, UIntPtr.Zero);
         }
 
         /// <summary>Der aktuell gewaehlte Tab (TabItem mit IsSelected) im Hauptfenster.</summary>

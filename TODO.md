@@ -96,12 +96,12 @@
 - [ ] Apply-/Restore-Skript fuer das Zielsystem (`scripts/deploy-target.ps1` ist vorbereitet)
 - [ ] Optional: Variante D (Out-of-Process-Extension via JavaScriptInvoker/DotNetGateway) als Alternative evaluieren
 - [ ] Feature-Flags der zentralen Config einmal im echten Lauf durchspielen (Fix 04/05 aus -> Originalverhalten)
-- [x] **Fix 08 umgesetzt**: Strg + Mausrad wechselt die Pages im Editor-Tabcontrol (`tcPages`),
-      Shift + Mausrad zoomt, Alt + Mausrad bewegt die Kamera horizontal.
+- [x] **Fix 08 umgesetzt**: Shift + Mausrad wechselt die Pages im Editor-Tabcontrol (`tcPages`),
+      Strg + Mausrad zoomt unveraendert, Alt + Mausrad bewegt die Kamera horizontal.
       Hinweis: die Annahme "Zoom liegt auf Shift" war falsch - Original war Strg = Zoom,
       Shift = Kamera horizontal. Der Fix legt die Belegung neu fest.
-      Hook `ShortcutHooks.EnableCtrlWheelTabSwitch` (MessageFilter auf WM_MOUSEWHEEL),
-      Plan `patches/fix-08-ctrl-wheel-tab-switch/patch.json`,
-      Spec `specs/fix-08-ctrl-wheel-tab-switch.md`
-- [ ] **GUI-Nachweis Fix 08**: im echten Editor Strg + Mausrad ueber der Page-Leiste ->
-      die Page wechselt (Log: `Shortcut.Seitenwechsel per Strg+Mausrad -> Page n von m`)
+      Hook `ShortcutHooks.EnableShiftWheelTabSwitch` (MessageFilter auf WM_MOUSEWHEEL),
+      Plan `patches/fix-08-shift-wheel-tab-switch/patch.json`,
+      Spec `specs/fix-08-shift-wheel-tab-switch.md`
+- [ ] **GUI-Nachweis Fix 08**: im echten Editor Shift + Mausrad ueber der Page-Leiste ->
+      die Page wechselt (Log: `Shortcut.Seitenwechsel per Shift+Mausrad -> Page n von m`)

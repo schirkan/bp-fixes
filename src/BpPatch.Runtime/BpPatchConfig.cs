@@ -61,8 +61,8 @@ namespace BpPatch.Runtime
         [DataMember(Name = "fix07GlobalZoom", EmitDefaultValue = false)]
         public bool? Fix07GlobalZoom { get; set; }
 
-        [DataMember(Name = "fix08CtrlWheelTabSwitch", EmitDefaultValue = false)]
-        public bool? Fix08CtrlWheelTabSwitch { get; set; }
+        [DataMember(Name = "fix08ShiftWheelTabSwitch", EmitDefaultValue = false)]
+        public bool? Fix08ShiftWheelTabSwitch { get; set; }
     }
 
     /// <summary>
@@ -105,34 +105,30 @@ namespace BpPatch.Runtime
     /// <summary>
     /// Fix 08: Tastenkuerzel und Mausrad-Belegung.
     ///
-    /// Vorher (Original):
+    /// Original (Blue Prism 7.5.1):
     ///   Strg + Mausrad  -> Zoom im Editor-Canvas
     ///   Shift + Mausrad -> Kamera horizontal
     ///   Mausrad         -> Kamera vertikal
     ///
     /// Nachher (Fix 08):
-    ///   Strg + Mausrad  -> Seitenwechsel (Pages im Editor-Tabcontrol) bzw.
+    ///   Strg + Mausrad  -> Zoom (unveraendert - der Originalpfad bleibt)
+    ///   Shift + Mausrad -> Seitenwechsel (Pages im Editor-Tabcontrol) bzw.
     ///                      Tabs im Hauptfenster
-    ///   Shift + Mausrad -> Zoom im Editor-Canvas
     ///   Alt + Mausrad   -> Kamera horizontal im Editor-Canvas
     /// </summary>
     [DataContract]
     public class EditorShortcutConfig
     {
-        /// <summary>Strg + Mausrad wechselt die Tabs des Hauptfensters (Standard: true).</summary>
-        [DataMember(Name = "ctrlWheelSwitchesTabs", EmitDefaultValue = false)]
-        public bool? CtrlWheelSwitchesTabs { get; set; }
+        /// <summary>Shift + Mausrad wechselt die Tabs des Hauptfensters (Standard: true).</summary>
+        [DataMember(Name = "shiftWheelSwitchesTabs", EmitDefaultValue = false)]
+        public bool? ShiftWheelSwitchesTabs { get; set; }
 
         /// <summary>
-        /// Strg + Mausrad wechselt im Prozess-/Objekt-Editor die Pages im
+        /// Shift + Mausrad wechselt im Prozess-/Objekt-Editor die Pages im
         /// Tabcontrol (Standard: true).
         /// </summary>
-        [DataMember(Name = "ctrlWheelSwitchesEditorPages", EmitDefaultValue = false)]
-        public bool? CtrlWheelSwitchesEditorPages { get; set; }
-
-        /// <summary>Shift + Mausrad zoomt im Editor-Canvas (Standard: true).</summary>
-        [DataMember(Name = "shiftWheelZooms", EmitDefaultValue = false)]
-        public bool? ShiftWheelZooms { get; set; }
+        [DataMember(Name = "shiftWheelSwitchesEditorPages", EmitDefaultValue = false)]
+        public bool? ShiftWheelSwitchesEditorPages { get; set; }
 
         /// <summary>
         /// Alt + Mausrad bewegt die Kamera horizontal im Editor-Canvas
@@ -143,8 +139,7 @@ namespace BpPatch.Runtime
 
         [DataMember(Name = "_comment", EmitDefaultValue = false)]
         public string Comment { get; set; }
-    }
-    /// <summary>
+    }    /// <summary>
     /// Fix 06: Zoom beim Laden eines Prozesses/Objekts zuruecksetzen.
     /// </summary>
     [DataContract]
@@ -202,7 +197,7 @@ namespace BpPatch.Runtime
         public const string Fix05 = "fix05NoStudioRefreshOnEditorClose";
         public const string Fix06 = "fix06ResetZoomOnLoad";
         public const string Fix07 = "fix07GlobalZoom";
-        public const string Fix08 = "fix08CtrlWheelTabSwitch";
+        public const string Fix08 = "fix08ShiftWheelTabSwitch";
 
         private static BpPatchConfigData _data;
         private static bool _loaded;
@@ -289,7 +284,7 @@ namespace BpPatch.Runtime
                 case Fix05: value = features.Fix05NoStudioRefreshOnEditorClose; break;
                 case Fix06: value = features.Fix06ResetZoomOnLoad; break;
                 case Fix07: value = features.Fix07GlobalZoom; break;
-                case Fix08: value = features.Fix08CtrlWheelTabSwitch; break;
+            case Fix08: value = features.Fix08ShiftWheelTabSwitch; break;
                 default: return true;
             }
             return value ?? true;

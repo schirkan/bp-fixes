@@ -99,10 +99,10 @@ Damit ist "Fix aus" wirklich "Originalzustand" - auf beiden Ebenen.
 
 | Schluessel | Standard | Bedeutung |
 |------------|----------|-----------|
-| `ctrlWheelSwitchesTabs` | true | Strg + Mausrad wechselt die Tabs des Hauptfensters |
-| `ctrlWheelSwitchesEditorPages` | true | Strg + Mausrad wechselt die Pages im Editor-Tabcontrol |
-| `shiftWheelZooms` | true | Shift + Mausrad zoomt im Editor-Canvas |
+| `shiftWheelSwitchesTabs` | true | Shift + Mausrad wechselt die Tabs des Hauptfensters |
+| `shiftWheelSwitchesEditorPages` | true | Shift + Mausrad wechselt die Pages im Editor-Tabcontrol |
 | `altWheelCameraHorizontal` | true | Alt + Mausrad bewegt die Kamera horizontal |
 
-Der frueher vorhandene Schluessel `ctrlWheelInCanvas` (`zoom`/`tabs`/`ignore`) ist
-entfallen - die Belegung wird jetzt ueber die drei getrennten Schalter gesteuert.
+Der Zoom bleibt auf **Strg + Mausrad** und damit unveraendert - er laeuft weiter ueber
+den Originalcode (`ctlProcessViewer.OnMouseWheel`) und wird vom MessageFilter nicht
+abgefangen. Ein Schalter dafuer ist deshalb nicht noetig.

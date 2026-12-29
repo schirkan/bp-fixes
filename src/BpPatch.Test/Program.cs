@@ -289,7 +289,7 @@ namespace BpPatch.Test
                 new { Type = processViewerType, Name = "Startup" },
                 // Fix 07: ein Zoom gilt fuer alle Seiten
                 new { Type = processViewerType, Name = "DoZoom" },
-                // Fix 08: Strg + Mausrad wechselt die Tabs des Hauptfensters
+                // Fix 08: Shift + Mausrad wechselt die Pages im Editor
                 new { Type = applicationType, Name = "OnShown" },
             })
             {

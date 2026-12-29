@@ -8,27 +8,31 @@ namespace BpPatch.Runtime.Plugin
     /// <summary>
     /// Fix 08: Mausrad-Belegung im Blue-Prism-Client.
     ///
-    /// Vorher (Original):
+    /// Original (Blue Prism 7.5.1):
     ///   Strg + Mausrad  -> Zoom (ctlProcessViewer.OnMouseWheel)
     ///   Shift + Mausrad -> Kamera horizontal
     ///   Mausrad         -> Kamera vertikal
     ///
     /// Nachher (Fix 08):
-    ///   Strg + Mausrad  -> Seitenwechsel: im Prozess-/Objekt-Editor die Pages
+    ///   Strg + Mausrad  -> Zoom - **unveraendert**, der Originalpfad bleibt
+    ///                      unangetastet (die Nachricht wird nicht abgefangen)
+    ///   Shift + Mausrad -> Seitenwechsel: im Prozess-/Objekt-Editor die Pages
     ///                      im Tabcontrol (tcPages), im Hauptfenster die Tabs
     ///                      (tcModuleSwitcher)
-    ///   Shift + Mausrad -> Zoom im Editor-Canvas
     ///   Alt + Mausrad   -> Kamera horizontal im Editor-Canvas
     ///   Mausrad         -> Kamera vertikal (unveraendert)
     ///
     /// Umsetzung ueber einen MessageFilter: der Filter sieht WM_MOUSEWHEEL,
     /// bevor die Controls sie bearbeiten. Wird die Nachricht gefiltert
-    /// (PreFilterMessage liefert true), sieht das Control sie nicht mehr -
-    /// deshalb wird der Original-Zoom nicht doppelt ausgeloest.
+    /// (PreFilterMessage liefert true), sieht das Control sie nicht mehr.
     ///
-    /// Der Seitenwechsel laeuft ueber tcPages.SelectedIndex. Damit laeuft die
-    /// Original-Logik des Viewers (tcPages_SelectedIndexChanged): aktive Seite
-    /// im Prozess setzen, Startparameter aktivieren, Ansicht neu zeichnen.
+    /// Wichtig fuer den Zoom: bei Strg liefert der Filter **false** zurueck,
+    /// damit `ctlProcessViewer.OnMouseWheel` den Zoom unveraendert
+    /// abarbeitet. Nur Shift und Alt werden geschluckt.
+    ///
+    /// Der Seitenwechsel laeuft ueber SelectTabByGuid + SetActiveSubSheet, damit
+    /// die Original-Logik des Viewers greift (aktive Seite setzen, Startparameter
+    /// aktivieren, Ansicht neu zeichnen).
     /// </summary>
     public static class ShortcutHooks
     {
@@ -42,7 +46,7 @@ namespace BpPatch.Runtime.Plugin
         /// und registriert den Mausrad-Filter.
         /// Parameter: das Hauptfenster (this).
         /// </summary>
-        public static void EnableCtrlWheelTabSwitch(object form)
+        public static void EnableShiftWheelTabSwitch(object form)
         {
             try
             {
@@ -52,9 +56,8 @@ namespace BpPatch.Runtime.Plugin
                     Hooks.TraceMethodCall("Shortcut", "Fix 08 deaktiviert - Mausrad unveraendert");
                     return;
                 }
-                if (!BpPatchConfig.GetShortcutFlag(c => c.CtrlWheelSwitchesTabs, true)
-                    && !BpPatchConfig.GetShortcutFlag(c => c.CtrlWheelSwitchesEditorPages, true)
-                    && !BpPatchConfig.GetShortcutFlag(c => c.ShiftWheelZooms, true)
+                if (!BpPatchConfig.GetShortcutFlag(c => c.ShiftWheelSwitchesTabs, true)
+                    && !BpPatchConfig.GetShortcutFlag(c => c.ShiftWheelSwitchesEditorPages, true)
                     && !BpPatchConfig.GetShortcutFlag(c => c.AltWheelCameraHorizontal, true))
                 {
                     Hooks.TraceMethodCall("Shortcut", "Alle Mausrad-Flags aus - keine Aenderung");
@@ -67,7 +70,7 @@ namespace BpPatch.Runtime.Plugin
                     s_filterAdded = true;
                 }
                 Hooks.TraceMethodCall("Shortcut",
-                    "Mausrad aktiviert: Strg=Seitenwechsel/Tabs, Shift=Zoom, Alt=Kamera horizontal");
+                    "Mausrad aktiviert: Strg=Zoom (Original), Shift=Seitenwechsel/Tabs, Alt=Kamera horizontal");
             }
             catch (Exception ex)
             {
@@ -98,8 +101,13 @@ namespace BpPatch.Runtime.Plugin
                     // Ohne Modifikator: normales Scrollen (Kamera vertikal) - unveraendert.
                     if (!ctrl && !shift && !alt) return false;
 
-                    // Strg+Shift oder Strg+Alt sind Kombinationen, die es nicht gibt.
-                    if (ctrl && (shift || alt)) return false;
+                    // Kombinationen (Strg+Shift, Strg+Alt, Shift+Alt) gibt es nicht.
+                    if ((ctrl && shift) || (ctrl && alt) || (shift && alt)) return false;
+
+                    // Strg + Mausrad ist der Zoom - die Nachricht wird **nicht**
+                    // abgefangen, damit der Originalcode (ctlProcessViewer.OnMouseWheel)
+                    // den Zoom unveraendert ausfuehrt.
+                    if (ctrl) return false;
 
                     // LParam enthaelt die Bildschirmkoordinaten des Mauszeigers,
                     // WParam (high word) das Raddelta.
@@ -107,14 +115,14 @@ namespace BpPatch.Runtime.Plugin
                     var screen = new System.Drawing.Point((short)(lp & 0xFFFF), (short)((lp >> 16) & 0xFFFF));
                     int delta = (short)((long)m.WParam >> 16);
 
-                    // 1) Editorfenster (frmProcess) unter dem Mauszeiger suchen.
+                    // Editorfenster (frmProcess) unter dem Mauszeiger suchen.
                     var editor = FindEditorAt(screen);
 
-                    if (ctrl)
+                    if (shift)
                     {
                         // Im Editor: Pages im Tabcontrol wechseln.
                         if (editor != null
-                            && BpPatchConfig.GetShortcutFlag(c => c.CtrlWheelSwitchesEditorPages, true))
+                            && BpPatchConfig.GetShortcutFlag(c => c.ShiftWheelSwitchesEditorPages, true))
                         {
                             return SwitchEditorPage(editor, delta);
                         }
@@ -122,7 +130,7 @@ namespace BpPatch.Runtime.Plugin
                         // Im Hauptfenster: Tabs wechseln.
                         var main = FindMainForm();
                         if (main != null
-                            && BpPatchConfig.GetShortcutFlag(c => c.CtrlWheelSwitchesTabs, true))
+                            && BpPatchConfig.GetShortcutFlag(c => c.ShiftWheelSwitchesTabs, true))
                         {
                             var tabs = GetMember(main, "tcModuleSwitcher") as TabControl;
                             if (tabs != null && tabs.Visible && tabs.TabCount > 1)
@@ -134,16 +142,8 @@ namespace BpPatch.Runtime.Plugin
                         return false;
                     }
 
-                    // Ab hier: nur sinnvoll, wenn der Zeiger im Editor-Canvas steht.
-                    if (editor == null) return false;
-
-                    if (shift)
-                    {
-                        if (!BpPatchConfig.GetShortcutFlag(c => c.ShiftWheelZooms, true)) return false;
-                        return Zoom(editor, delta);
-                    }
-
-                    if (alt)
+                    // Alt + Mausrad: Kamera horizontal - nur im Editor sinnvoll.
+                    if (alt && editor != null)
                     {
                         if (!BpPatchConfig.GetShortcutFlag(c => c.AltWheelCameraHorizontal, true)) return false;
                         return MoveCameraX(editor, delta);
@@ -206,7 +206,7 @@ namespace BpPatch.Runtime.Plugin
                     }
 
                     Hooks.TraceMethodCall("Shortcut",
-                        "Seitenwechsel per Strg+Mausrad -> Page " + next + " von " + count
+                        "Seitenwechsel per Shift+Mausrad -> Page " + next + " von " + count
                         + " (" + page.Text + ")");
                     return true;
                 }
@@ -255,31 +255,6 @@ namespace BpPatch.Runtime.Plugin
                     return value is Guid ? (Guid)value : Guid.Empty;
                 }
                 catch { return Guid.Empty; }
-            }
-
-            /// <summary>Zoomt im Editor-Canvas (ersetzt die Originalbelegung Strg).</summary>
-            private static bool Zoom(object editor, int delta)
-            {
-                try
-                {
-                    var viewer = GetMember(editor, "mProcessViewer");
-                    if (viewer == null) return false;
-                    if (!GetBoolMember(viewer, "MouseWheelEnabled", true)) return false;
-
-                    string method = delta < 0 ? "ZoomOut" : "ZoomIn";
-                    var mi = viewer.GetType().GetMethod(method,
-                        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                    if (mi == null) return false;
-
-                    mi.Invoke(viewer, null);
-                    Hooks.TraceMethodCall("Shortcut", "Zoom per Shift+Mausrad -> " + method);
-                    return true;
-                }
-                catch (Exception ex)
-                {
-                    Hooks.TraceMethodCall("Shortcut", "FEHLER (Zoom): " + ex.Message);
-                    return false;
-                }
             }
 
             /// <summary>Bewegt die Kamera horizontal (ersetzt die Originalbelegung Shift).</summary>
@@ -339,7 +314,7 @@ namespace BpPatch.Runtime.Plugin
                         if (page == null || !page.Enabled) continue;
                         if (index == current) continue;
                         tabs.SelectedIndex = index;
-                        Hooks.TraceMethodCall("Shortcut", "Tabwechsel per Strg+Mausrad -> Index " + index);
+                        Hooks.TraceMethodCall("Shortcut", "Tabwechsel per Shift+Mausrad -> Index " + index);
                         return;
                     }
                 }

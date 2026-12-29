@@ -253,16 +253,17 @@ aus, speichert fensterabhaengige Pixelkoordinaten und ueberschreibt die Skills-L
 Oeffnen ohnehin. Die neue Initialisierung ist deshalb bewusst sessionweise und schlaegt gespeicherte
 Positionen.
 
-## 2026-12-29 - Fix 08: Mausradbelegung neu - Strg wechselt Pages, Shift zoomt
+## 2026-12-29 - Fix 08: Mausradbelegung - Shift wechselt Pages, Strg zoomt unveraendert
 Annahme "Strg + Mausrad ist unbelegt" war nicht korrekt: im Editor belegt Strg den Zoom,
-Shift die Kamera horizontal. Umgesetzt wird deshalb eine neue Belegung: Strg + Mausrad
-wechselt die Pages im Tabcontrol des Editors (bzw. die Tabs im Hauptfenster), Shift + Mausrad
-zoomt, Alt + Mausrad bewegt die Kamera horizontal. Umsetzung ueber einen MessageFilter
-(WM_MOUSEWHEEL) statt ueber einen Eingriff in `ctlProcessViewer.OnMouseWheel`: der Filter sieht
-die Nachricht vor allen Controls, schluckt sie bei Bedarf und kann den Seitenwechsel ueber
-`tcPages.SelectedIndex` ausloesen - damit laeuft die Original-Logik des Viewers
-(aktive Seite setzen, Startparameter, Neuzeichnen). Der Zoom wandert auf Shift, damit die
-Bedienung der Erwartung entspricht und `ctrlWheelInCanvas` als Einzel-Schalter entfallen kann.
+Shift die Kamera horizontal. Der Wunsch "Zoom unveraendert" fuehrt deshalb zur Umkehrung:
+**Strg + Mausrad bleibt der Zoom** (Originalpfad `ctlProcessViewer.OnMouseWheel` wird nicht
+angefasst), **Shift + Mausrad wechselt die Pages** im Tabcontrol des Editors bzw. die Tabs
+im Hauptfenster, Alt + Mausrad bewegt die Kamera horizontal.
+Umsetzung ueber einen MessageFilter (WM_MOUSEWHEEL) statt ueber einen Eingriff in
+`ctlProcessViewer.OnMouseWheel`: bei Strg liefert der Filter `false` zurueck, damit der
+Original-Zoom unveraendert laeuft; geschluckt werden nur Shift und Alt. Der Seitenwechsel
+laeuft ueber `SelectTabByGuid` + `SetActiveSubSheet`, damit die Original-Logik des Viewers
+greift (aktive Seite setzen, Startparameter, Neuzeichnen).
 
 ## 2026-12-29 - Fix 07: Zoom global pro Prozess, XML unangetastet
 Der Zoom liegt pro Seite im Prozess-XML. Gefordert wurde: (a) ein eingestellter Zoom gilt fuer
