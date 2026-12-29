@@ -12,7 +12,7 @@
 - [x] **Fix 01 Analyse**: Studio-Treeview-Filterung - Ursachen belegt (Klon + ExpandAll + Cache-Invalidierung + FindSubGroup-DFS + Rechteabfragen), Massnahmen A-H priorisiert
 - [x] **Fix 02 Analyse**: Filterpersistenz - Zustand nur in `_txtFilter`, Persistenzoptionen (UserConfig empfohlen) und Fallstricke
 - [x] **Fix 02 umgesetzt (In-Memory)**: 3 Hooks in `AutomateUI.dll` (aql/aqm/ctlDevelopView.OnLoad),
-      Hook-Klasse `StudioFilterHooks` mit statischem Wert, Patch-Plan `patches/fix-02-studio-filter-memory`
+      Hook-Klasse `StudioFilterHooks` mit statischem Wert, Patch-Plan `patches/single/fix-02-studio-filter-memory`
 - [x] Verifikationswerkzeuge: `BpPatch.Inspect` (statischer IL-Nachweis), `BpPatch.Test` (Logik-, Restore- und Laufzeit-Rauchtest),
       `--prepare-only` im Launcher fuer Patch ohne App-Start
 
@@ -64,7 +64,7 @@
       `EditorLayout.Anordnung gesetzt: ...` und `StudioRefresh.Editorfenster geschlossen - ...`.
 - [x] **Fix 03 Stufe 1 gebaut**: Repaint-Bundelung um den Queue-Baumaufbau (`hx()`) - ein
       Repaint statt 200; Mess-Hooks fuer OnLoad, Queue-Baum, RefreshView und rechte Seite.
-      Plan: `patches/fix-03-control-room-render-performance/patch.json`,
+      Plan: `patches/single/fix-03-control-room-render-performance/patch.json`,
       Spec: `specs/fix-03-control-room-render-performance.md`
 - [x] **Fix 03 Messung im Studio**: `ControlRoom geladen: Dauer=1097 ms Knoten=14`,
       `ControlRoom Queue-Baum: Dauer=24 ms Knoten=4`. Achtung: diese Installation hat nur
@@ -108,7 +108,7 @@
       Hinweis: die Annahme "Zoom liegt auf Shift" war falsch - Original war Strg = Zoom,
       Shift = Kamera horizontal. Der Fix legt die Belegung neu fest.
       Hook `ShortcutHooks.EnableShiftWheelTabSwitch` (MessageFilter auf WM_MOUSEWHEEL),
-      Plan `patches/fix-08-shift-wheel-tab-switch/patch.json`,
+      Plan `patches/single/fix-08-shift-wheel-tab-switch/patch.json`,
       Spec `specs/fix-08-shift-wheel-tab-switch.md`
 - [ ] **GUI-Nachweis Fix 08**: im echten Editor Shift + Mausrad ueber der Page-Leiste ->
       die Page wechselt (Log: `Shortcut.Seitenwechsel per Shift+Mausrad -> Page n von m`)
@@ -126,7 +126,13 @@
       wenn kein `patches/`-Ordner existiert (Zielsystem).
       Verifiziert: Deployment in einen leeren Zielordner, dort `run --prepare-only` ->
       Shadow gebaut, `PRUEFUNG OK` fuer alle drei gepatchten Assemblies, Exit-Code 0.
-- [x] **Demo-Modus verifiziert**: `BpTools.exe run --plan demo` -> `DEMO | IsUnicode=False |
+- [x] **Nur noch ein Patch-Plan (combined)**: Die Einzelplaene liegen als Referenz unter
+      `patches/single/`; `BpTools.exe run` nutzt immer `combined`, `--plan` gibt es nicht mehr
+      (wird mit einem Hinweis ignoriert). Der Nachweis-Harness hat den eigenen Befehl
+      `BpTools.exe demo`. Welche Fixes greifen, entscheidet die zentrale Config ueber die
+      Feature-Flags - sie wirken schon beim Patchen (mit Fix-02-Config: 6 statt 22 Regeln).
+      `BP_PATCH_CONFIG` hat jetzt auch im Launcher Vorrang vor der Config neben dem Launcher.
+- [x] **Demo-Modus verifiziert**: `BpTools.exe demo` -> `DEMO | IsUnicode=False |
       GEPATCHT | loc=...shadow...Internationalisation.dll`.
 - [x] **`BpTools.exe measure` verifiziert** (29.12.2026, 19:02-19:21, interaktive Sitzung):
       zwei komplette Laeufe (optimiert / Baseline ueber den Originalpfad). Filterlauf `system`,

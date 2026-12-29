@@ -1,6 +1,6 @@
 # Nachweis-Harness: startet BpPatch.Demo.exe ueber den Patch-Launcher.
 #
-# Ersetzt durch: BpTools.exe run --plan demo
+# Ersetzt durch: BpTools.exe demo
 # Diese Datei bleibt als Kompatibilitaets-Wrapper erhalten.
 param(
   [string]$BpDir = "C:\Program Files\Blue Prism Limited\Blue Prism Automate",
@@ -11,5 +11,5 @@ $ErrorActionPreference = "Stop"
 $tools = Join-Path $PatchDir "BpTools.exe"
 if (-not (Test-Path $tools)) { throw "BpTools.exe fehlt: $tools (erst scripts\build.ps1 ausfuehren)" }
 
-& $tools run --bp-dir $BpDir --patch-dir $PatchDir --plan demo
+& $tools demo --bp-dir $BpDir --patch-dir $PatchDir
 exit $LASTEXITCODE

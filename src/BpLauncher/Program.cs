@@ -170,6 +170,12 @@ namespace BpLauncher
         {
             try
             {
+                // Umgebungsvariable hat Vorrang - damit kann eine alternative
+                // Config (z.B. mit anderen Feature-Flags) vorgegeben werden, ohne
+                // die Datei neben dem Launcher zu ersetzen.
+                string env = Environment.GetEnvironmentVariable(BpPatchConfig.EnvVar);
+                if (!string.IsNullOrEmpty(env) && File.Exists(env)) return env;
+
                 if (!string.IsNullOrEmpty(patchDir))
                 {
                     var candidate = Path.Combine(patchDir, BpPatchConfig.FileName);

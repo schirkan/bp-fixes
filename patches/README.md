@@ -57,22 +57,29 @@ Projektuebersicht: [../README.md](../README.md).
 
 ## Plaene
 
+**Es gibt genau einen Patch-Plan: `combined/`.** Welche Fixes tatsaechlich greifen,
+entscheidet die zentrale Config ueber die Feature-Flags - und zwar schon beim Patchen:
+eine Regel mit ausgeschaltetem Flag wird gar nicht erst angewendet, die Stelle im
+Code bleibt unveraendert. Die Einzelplaene unter `single/` sind daher nur noch
+**Referenz und Testvorlage** (z.B. um zu sehen, welche Regeln zu einem Fix gehoeren);
+als Bedienweg werden sie nicht mehr angeboten.
+
 | Verzeichnis | Regeln | Inhalt |
 |-------------|--------|--------|
-| `combined/` | 22 | alle Fixes in einem Plan - der Deployment-Standard fuer den Launcher |
-| `fix-01-studio-treeview-filter-performance/` | 1 | Fix 01 (Filterlauf im Studio-Baum) |
-| `fix-02-studio-filter-memory/` | 4 | Fix 02 (Filterwert im Arbeitsspeicher) |
-| `fix-03-control-room-render-performance/` | 8 | Fix 03 (Control Room: Repaint-Bundelung + Mess-Hooks) |
-| `fix-04-editor-toolbar-layout/` | 1 | Fix 04 (neue Initialisierung der Editor-Toolbars) |
-| `fix-05-editor-close-studio-refresh/` | 1 | Fix 05 (Schliessen ohne Refresh des Studio-Tabs) |
-| `fix-06-reset-zoom-on-load/` | 3 | Fix 06 (Startzoom 100 %, ohne das XML zu aendern) |
-| `fix-07-global-zoom/` | 1 | Fix 07 (ein Zoom gilt fuer alle Seiten) |
-| `fix-08-shift-wheel-tab-switch/` | 1 | Fix 08 (Shift + Mausrad wechselt die Pages im Editor) |
-| `fix-04-window-title-marker/` | 2 | historischer Name - enthaelt den Fenstertitel-Marker (jetzt in `combined/`) |
-| `demo-trace/` | 1 | Nachweis-Harness (Methodenaufruf protokollieren) |
+| `combined/` | 22 | **der einzige Plan** - alle Fixes; welche greifen, entscheidet die Config |
+| `demo-trace/` | 1 | Nachweis-Harness (pacht `Internationalisation.dll`), kein Fix |
+| `single/fix-01-studio-treeview-filter-performance/` | 1 | Fix 01 (Filterlauf im Studio-Baum) |
+| `single/fix-02-studio-filter-memory/` | 4 | Fix 02 (Filterwert im Arbeitsspeicher) |
+| `single/fix-03-control-room-render-performance/` | 8 | Fix 03 (Control Room: Repaint-Bundelung + Mess-Hooks) |
+| `single/fix-04-editor-toolbar-layout/` | 1 | Fix 04 (neue Initialisierung der Editor-Toolbars) |
+| `single/fix-04-window-title-marker/` | 2 | Fenstertitel `(patched)` |
+| `single/fix-05-editor-close-studio-refresh/` | 1 | Fix 05 (Schliessen ohne Refresh des Studio-Tabs) |
+| `single/fix-06-reset-zoom-on-load/` | 3 | Fix 06 (Startzoom 100 %, ohne das XML zu aendern) |
+| `single/fix-07-global-zoom/` | 1 | Fix 07 (ein Zoom gilt fuer alle Seiten) |
+| `single/fix-08-shift-wheel-tab-switch/` | 1 | Fix 08 (Shift + Mausrad wechselt die Pages im Editor) |
 
-Der aktive Plan wird beim Start nach `artifacts/patchdir/patch.json` kopiert
-(`scripts/run-fixes.ps1`, `scripts/run-uia-test.ps1`).
+Der aktive Plan (`combined`) wird beim Start nach `artifacts/patchdir/patch.json` kopiert
+(`BpTools.exe run`, `BpTools.exe uia-test`).
 
 ## Gepatchte Assemblies
 

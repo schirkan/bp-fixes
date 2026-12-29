@@ -71,6 +71,7 @@ namespace BpTools
                 {
                     case "deploy": return Deploy(options);
                     case "run": return Run(options);
+                    case "demo": return Demo(options);
                     case "uia-test": return UiaTest(options);
                     case "measure": return Measure(options);
                     default:
@@ -100,9 +101,12 @@ namespace BpTools
             Console.WriteLine("            Kopiert Launcher, Runtime, dnlib, Patch-Plan und die zentrale");
             Console.WriteLine("            Config in einen Deployment-Ordner und legt ein Startskript an.");
             Console.WriteLine();
-            Console.WriteLine("  run       [--plan combined|fix-02|demo] [--bp-dir <dir>] [--patch-dir <dir>]");
-            Console.WriteLine("            [--prepare-only]");
-            Console.WriteLine("            Startet Blue Prism ueber den Patch-Launcher.");
+            Console.WriteLine("  run       [--bp-dir <dir>] [--patch-dir <dir>] [--prepare-only]");
+            Console.WriteLine("            Startet Blue Prism ueber den Patch-Launcher mit dem combined-Plan.");
+            Console.WriteLine("            Welche Fixes greifen, entscheidet die zentrale Config (Feature-Flags).");
+            Console.WriteLine();
+            Console.WriteLine("  demo      [--bp-dir <dir>] [--patch-dir <dir>]");
+            Console.WriteLine("            Nachweis-Harness: startet BpPatch.Demo.exe statt Blue Prism.");
             Console.WriteLine();
             Console.WriteLine("  uia-test  [--filter <text>] [--log <datei>] [--timeout <sekunden>]");
             Console.WriteLine("            [--baseline] [--editor-only] [--patch-dir <dir>]");
@@ -250,25 +254,53 @@ namespace BpTools
         /// </summary>
         private static int Run(Dictionary<string, string> options)
         {
+            // Es gibt nur einen Plan: "combined" (alle Fixes). Welche Fixes tatsaechlich
+            // greifen, entscheidet die zentrale Config (Feature-Flags) - die wirkt schon
+            // beim Patchen: eine Regel mit ausgeschaltetem Flag wird nicht angewendet.
+            if (options.ContainsKey("plan"))
+                Console.WriteLine("Hinweis: es gibt nur den combined-Plan - die Auswahl ueber die Feature-Flags in der zentralen Config steuert, welche Fixes greifen.");
+
             string patchDir = Get(options, "patch-dir", PatchDir);
             string bpDir = Get(options, "bp-dir", DefaultBpDir);
-            string planName = Get(options, "plan", "combined");
             bool prepareOnly = Flag(options, "prepare-only");
 
-            string plan = ResolvePlan(planName);
-            // Auf einem Zielsystem gibt es kein patches/-Verzeichnis - dort liegt der
-            // aktive Plan als patch.json neben dem Launcher.
+            string plan = CombinedPlan(patchDir);
             if (plan == null)
             {
-                string localPlan = Path.Combine(patchDir, "patch.json");
-                if (File.Exists(localPlan)) plan = localPlan;
-            }
-            if (plan == null)
-            {
-                Console.Error.WriteLine("Patch-Plan nicht gefunden: " + planName);
+                Console.Error.WriteLine("Patch-Plan nicht gefunden (combined).");
                 return 2;
             }
 
+            return StartWithPlan(options, plan, patchDir, bpDir, prepareOnly, false);
+        }
+
+        /// <summary>
+        /// Der Demo-Modus: Nachweis-Harness statt Blue Prism. Er patcht
+        /// Internationalisation.dll und zeigt, dass der Hook aus dem externen Plugin
+        /// laeuft. Er ist kein Fix und hat deshalb einen eigenen Befehl.
+        /// </summary>
+        private static int Demo(Dictionary<string, string> options)
+        {
+            string patchDir = Get(options, "patch-dir", PatchDir);
+            string bpDir = Get(options, "bp-dir", DefaultBpDir);
+            bool prepareOnly = Flag(options, "prepare-only");
+
+            string plan = Path.Combine(ProjectRoot, "patches", "demo-trace", "patch.json");
+            if (!File.Exists(plan))
+            {
+                Console.Error.WriteLine("Demo-Plan nicht gefunden: " + plan);
+                return 2;
+            }
+
+            return StartWithPlan(options, plan, patchDir, bpDir, prepareOnly, true);
+        }
+
+        /// <summary>
+        /// Startet den Launcher mit dem given Plan.
+        /// </summary>
+        private static int StartWithPlan(Dictionary<string, string> options, string plan,
+                                         string patchDir, string bpDir, bool prepareOnly, bool demo)
+        {
             // Die zentrale Config bereitstellen - eine vorhandene Datei bleibt unveraendert.
             string cfgTemplate = Path.Combine(ProjectRoot, "config", "bp-patch.config.json");
             string cfgTarget = Path.Combine(patchDir, "bp-patch.config.json");
@@ -294,8 +326,6 @@ namespace BpTools
             // Der Demo-Plan startet nicht Blue Prism, sondern den Nachweis-Harness
             // BpPatch.Demo.exe - der Launcher bekommt dafuer "--entry" und die
             // Passthrough-Argumente.
-            bool demo = string.Equals(planName, "demo", StringComparison.OrdinalIgnoreCase)
-                     || plan.IndexOf("demo-trace", StringComparison.OrdinalIgnoreCase) >= 0;
             if (demo)
             {
                 args.Add("--entry");
@@ -331,39 +361,19 @@ namespace BpTools
         }
 
         /// <summary>
-        /// Loest den Plan-Namen auf eine Datei im patches/-Ordner auf.
-        /// "combined" -> patches/combined/patch.json
-        /// "fix-02"   -> patches/fix-02-studio-filter-memory/patch.json
-        /// "demo"     -> patches/demo-trace/patch.json
+        /// Der combined-Plan. Im Projekt liegt er unter patches/combined/patch.json,
+        /// auf dem Zielsystem als patch.json neben dem Launcher.
         /// </summary>
-        private static string ResolvePlan(string planName)
+        private static string CombinedPlan(string patchDir)
         {
-            if (planName.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
-            {
-                string direct = Path.IsPathRooted(planName) ? planName : Path.Combine(ProjectRoot, planName);
-                return File.Exists(direct) ? direct : null;
-            }
+            string combined = Path.Combine(ProjectRoot, "patches", "combined", "patch.json");
+            if (File.Exists(combined)) return combined;
 
-            var patchesDir = Path.Combine(ProjectRoot, "patches");
-            if (!Directory.Exists(patchesDir)) return null;
+            string local = Path.Combine(patchDir, "patch.json");
+            if (File.Exists(local)) return local;
 
-            // Exakter Treffer: patches/<name>/patch.json
-            string candidate = Path.Combine(patchesDir, planName, "patch.json");
-            if (File.Exists(candidate)) return candidate;
-
-            // Sonst nach einem Ordner suchen, der mit dem Namen beginnt.
-            foreach (var dir in Directory.GetDirectories(patchesDir))
-            {
-                string name = Path.GetFileName(dir);
-                if (name.StartsWith(planName, StringComparison.OrdinalIgnoreCase))
-                {
-                    string file = Path.Combine(dir, "patch.json");
-                    if (File.Exists(file)) return file;
-                }
-            }
             return null;
         }
-
         // ------------------------------------------------------------------
         // uia-test
         // ------------------------------------------------------------------

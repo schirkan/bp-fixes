@@ -275,6 +275,21 @@ das XML unveraendert - fuer Speichern, Autosave und Undo-Snapshots gleichermasse
 AutomateProcessCore als dritte gepatchte Assembly noetig; der Shadow-Mechanismus und die
 Binding-Redirects tragen das unveraendert (PRUEFUNG OK).
 
+## 2026-12-29 - Ein einziger Patch-Plan: combined
+Die Einzelplaene (fix-01 bis fix-08) sind technisch ueberfluessig: die Feature-Flags in der
+zentralen Config wirken schon **beim Patchen** - eine Regel mit ausgeschaltetem Flag wird
+gar nicht erst angewendet, die Stelle im Code bleibt unveraendert. Damit kann die
+Fix-Auswahl vollstaendig ueber die eine Config-Datei gesteuert werden.
+Entscheidung von Martin (29.12.2026): `combined` ist der einzige Plan, es gibt keinen
+zusaetzlichen Parameter zur Plan-Auswahl. Die Einzelplaene liegen als Referenz und
+Testvorlage unter `patches/single/`.
+Der Nachweis-Harness ist kein Fix, sondern patcht eine andere Assembly - er bekommt deshalb
+den eigenen Befehl `BpTools.exe demo` (vorher `--plan demo`).
+Damit einzelne Fixes trotzdem isoliert startbar bleiben, bekommt `BP_PATCH_CONFIG` im
+Launcher Vorrang vor der Config neben dem Launcher: `scripts/run-fix02.ps1` legt eine
+Config mit nur `fix02StudioFilterMemory` an und setzt die Umgebungsvariable
+(nachgewiesen: 6 statt 22 angewendete Regeln).
+
 ## 2026-12-29 - Werkzeug-Umstellung: BpTools.exe statt PowerShell-Skripte
 Die Bedien-Skripte (`run-fixes`, `run-fix02`, `run-demo`, `run-uia-test`,
 `measure-filter-comparison`, `deploy-target`) wurden zu einem einzigen Werkzeug

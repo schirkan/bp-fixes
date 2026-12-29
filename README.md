@@ -67,7 +67,7 @@ Abschnitte der Config:
 | 07 | Globaler Zoom | Ein eingestellter Zoom gilt fuer **alle Seiten** des Prozesses, unabhaengig vom Bedienweg (ComboBox, Zoom-In/Out, dynamischer Zoom). | `fix07GlobalZoom` |
 | 08 | Mausrad | **Shift** + Mausrad wechselt die Pages im Editor-Tabcontrol bzw. die Tabs im Hauptfenster. **Strg** + Mausrad zoomt unveraendert (Originalpfad), **Alt** + Mausrad bewegt die Kamera horizontal. | `fix08ShiftWheelTabSwitch` |
 
-Details je Fix: `specs/fix-XX-*.md`. Patch-Plaene: `patches/fix-XX-*/patch.json`.
+Details je Fix: `specs/fix-XX-*.md`. Patch-Plaene: `patches/single/fix-XX-*/patch.json`.
 
 ### Neue Mausrad-Belegung (Fix 08)
 
@@ -151,8 +151,8 @@ projects/bp-fixes/
 │  └─ bp-patch.config.json        Vorlage der zentralen Config (Feature-Flags)
 ├─ context/                       Zugangsdaten (git-ignored)
 ├─ patches/                       Patch-Plaene
-│  ├─ combined/patch.json         alle 22 Regeln - der Deployment-Standard
-│  ├─ fix-01…fix-08-*/patch.json  Einzelplan je Fix
+│  ├─ combined/patch.json         alle 22 Regeln - der einzige Plan
+│  ├─ single/fix-01…fix-08-*/     Einzelplaene je Fix (nur Referenz)
 │  └─ demo-trace/                 Nachweis-Harness
 ├─ scripts/
 │  ├─ build.ps1                   baut alle Projekte, legt den Deployment-Ordner an
@@ -162,7 +162,8 @@ projects/bp-fixes/
 │  ├─ run-in-interactive-session.ps1  GUI-Test in Session 1 starten
 │  ├─ measure-filter-comparison.ps1   Wrapper -> BpTools.exe measure
 │  ├─ deploy-target.ps1           Wrapper -> BpTools.exe deploy
-│  └─ run-fix02.ps1, run-demo.ps1     Wrapper -> BpTools.exe run
+│  ├─ run-fix02.ps1              Wrapper -> BpTools.exe run (nur Fix 02 per Config)
+│  └─ run-demo.ps1               Wrapper -> BpTools.exe demo
 ├─ specs/                         Analyse und Umsetzung je Fix
 ├─ src/
 │  ├─ BpPatch.Runtime/            Patch-Engine (dnlib) + Hooks + Config
@@ -212,9 +213,17 @@ Die Skripte bleiben als Kompatibilitaets-Wrapper erhalten und rufen nur noch
 | Befehl | Zweck |
 |--------|-------|
 | `BpTools.exe deploy --target <dir> [--bp-dir <dir>] [--patch-dir <dir>]` | Deployment-Ordner auf ein Zielsystem kopieren |
-| `BpTools.exe run [--plan combined\|fix-02\|demo] [--bp-dir <dir>] [--patch-dir <dir>] [--prepare-only]` | Blue Prism ueber den Launcher starten bzw. nur vorbereiten |
+| `BpTools.exe run [--bp-dir <dir>] [--patch-dir <dir>] [--prepare-only]` | Blue Prism ueber den Launcher starten bzw. nur vorbereiten |
+| `BpTools.exe demo [--bp-dir <dir>] [--patch-dir <dir>]` | Nachweis-Harness (`BpPatch.Demo.exe`) statt Blue Prism |
 | `BpTools.exe uia-test [--filter <text>] [--log <datei>] [--timeout <sek>] [--baseline] [--editor-only]` | GUI-Test (Anmeldung, Studio-Tab, Filter, Editor) |
 | `BpTools.exe measure [--filter <text>]` | Vergleichsmessung Filterlauf optimiert vs. Original |
+
+**Es gibt nur einen Patch-Plan: `combined`** (alle Fixes). Welche Fixes tatsaechlich greifen,
+entscheidet die zentrale Config `bp-patch.config.json` ueber die Feature-Flags - und zwar
+schon beim Patchen: eine Regel mit ausgeschaltetem Flag wird gar nicht erst angewendet,
+die Stelle im Code bleibt unveraendert. Zum Umschalten genuegt daher, auf dem Zielsystem
+die eine Config-Datei zu ersetzen (oder `BP_PATCH_CONFIG` zu setzen - die Umgebungsvariable
+hat Vorrang vor der Datei neben dem Launcher).
 
 Beispiele:
 
