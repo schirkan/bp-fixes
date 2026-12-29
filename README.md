@@ -267,6 +267,18 @@ und ein `.ps1` ueber `powershell.exe`.
 `--editor-only` (nur der Editor-Test) und `--baseline` (Filterlauf ueber den Originalpfad
 fuer den Vorher/Nachher-Vergleich).
 
+Der Editor-Test (`--editor-only`) oeffnet den Prozess-Editor per Doppelklick auf einen
+Eintrag im Studio-Baum. In dieser Umgebung reicht der synthetische Maus-Doppelklick nicht -
+der Test schickt deshalb `WM_LBUTTONDBLCLK` direkt an den TreeView und erkennt das Editorfenster
+ueber den Fenster-Vorher/Nachher-Vergleich. Erwartete Logzeilen:
+
+```
+EditorLayout.Anordnung gesetzt: Skills-Leiste=ausgeblendet, applyLayout=True
+StudioRefresh.Editorfenster geschlossen - Studio-Refresh unterdrueckt (Lock-Status aktualisiert)
+ERGEBNIS Fix 05: OK - beim Schliessen des Editors kein Reload des Studio-Tabs (Lock-Status aktualisiert).
+ERGEBNIS: Editor-Test bestanden.
+```
+
 ---
 
 ## Nachweis-Logzeilen
@@ -291,9 +303,10 @@ der Beleg, dass das Prozess-XML unveraendert bleibt.
 
 ## Offene Punkte
 
-- **GUI-Nachweis** fuer Fix 04/05 und Fix 08 im echten Editor: der UI-Automat oeffnet den
-  Process Studio in dieser Installation nicht (kein Kontextmenue, kein Editorfenster) - die
-  Pruefung erfolgt manuell.
+- **GUI-Nachweis Fix 08**: das Mausrad laesst sich in dieser Umgebung nicht ausloesen
+  (`Nach Shift+Mausrad runter gewaehlt: 'Studio'` - der Tab bleibt). Die Pruefung erfolgt manuell:
+  im echten Editor Shift + Mausrad ueber der Page-Leiste -> die Page wechselt
+  (Log: `Shortcut.Seitenwechsel per Shift+Mausrad -> Page n von m`).
 - **Messaufbau** auf einem Zielsystem mit vielen Prozessen, Gruppen und Berechtigungen
   (hier nur 7-14 Knoten, daher kein messbarer Unterschied).
 - **Zielsystem** festlegen: Blue-Prism-Version, Installationspfad, Benutzerrechte, Startweg.

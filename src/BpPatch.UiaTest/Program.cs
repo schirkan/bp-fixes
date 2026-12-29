@@ -544,16 +544,20 @@ namespace BpPatch.UiaTest
             // verschiebt die Positionen der uebrigen Knoten.
             int layoutBefore = ReadPatchLog("EditorLayout.").Count;
             bool layoutSeen = false;
+            int editorHwnd = 0;
             foreach (string candidateName in candidates)
             {
                 AutomationElement candidate = FindTreeItemByName(studioTree, candidateName);
                 if (candidate == null) continue;
                 Write("Kandidat '" + candidateName + "'");
-                bool opened = TryOpenProcessInEditor(main, candidate);
+                var windowsBefore = SnapshotWindows();
+                var describeBefore = DescribeWindows();
+                bool opened = TryDoubleClickOpen(candidate, studioTree, main, candidateName, layoutBefore);
+                if (!opened) opened = TryOpenProcessInEditor(main, candidate);
                 if (!opened) opened = TryOpenViaContextMenu(candidate);
                 if (!opened)
                 {
-                    Write("Doppelklick auf '" + candidateName + "' (Editor oeffnen)");
+                    Write("  Editor liess sich mit '" + candidateName + "' nicht oeffnen.");
                     DoubleClick(candidate);
                 }
                 for (int i = 0; i < 10 && !layoutSeen; i++)
@@ -561,7 +565,13 @@ namespace BpPatch.UiaTest
                     Thread.Sleep(1500);
                     layoutSeen = ReadPatchLog("EditorLayout.").Count > layoutBefore;
                 }
-                if (layoutSeen) break;
+                if (layoutSeen)
+                {
+                    // Das Editorfenster ist das Fenster, das seit dem Klick neu da ist.
+                    editorHwnd = EditorHwnd != 0 ? EditorHwnd : FindNewWindow(windowsBefore);
+                    if (editorHwnd != 0) Write("Editorfenster (neu): HWND=" + editorHwnd);
+                    break;
+                }
             }
             if (layoutSeen)
             {
@@ -571,18 +581,27 @@ namespace BpPatch.UiaTest
             Screenshot("editor-geoeffnet");
 
             int refreshBefore = ReadPatchLog("StudioRefresh.").Count;
-            var editorWindow = FindEditorWindow(main);
-            if (editorWindow != null)
+            if (editorHwnd != 0)
             {
-                Write("Editorfenster gefunden: '" + editorWindow.Current.Name + "' - schliessen (WM_CLOSE)");
-                try { PostMessage(new IntPtr(editorWindow.Current.NativeWindowHandle), 0x0010, IntPtr.Zero, IntPtr.Zero); }
+                Write("Editorfenster geschlossen wird: HWND=" + editorHwnd + " (WM_CLOSE)");
+                try { PostMessage(new IntPtr(editorHwnd), 0x0010, IntPtr.Zero, IntPtr.Zero); }
                 catch (Exception ex) { Write("WM_CLOSE fehlgeschlagen: " + ex.Message); }
             }
             else
             {
-                // Kein Alt+F4: das wuerde das Hauptfenster schliessen. Der Editor
-                // bleibt dann offen - der Test meldet das im Log.
-                Write("HINWEIS: Editorfenster nicht gefunden - nichts geschlossen.");
+                var editorWindow = FindEditorWindow(main);
+                if (editorWindow != null)
+                {
+                    Write("Editorfenster gefunden: '" + editorWindow.Current.Name + "' - schliessen (WM_CLOSE)");
+                    try { PostMessage(new IntPtr(editorWindow.Current.NativeWindowHandle), 0x0010, IntPtr.Zero, IntPtr.Zero); }
+                    catch (Exception ex) { Write("WM_CLOSE fehlgeschlagen: " + ex.Message); }
+                }
+                else
+                {
+                    // Kein Alt+F4: das wuerde das Hauptfenster schliessen. Der Editor
+                    // bleibt dann offen - der Test meldet das im Log.
+                    Write("HINWEIS: Editorfenster nicht gefunden - nichts geschlossen.");
+                }
             }
 
             bool refreshSeen = false;
@@ -781,26 +800,132 @@ namespace BpPatch.UiaTest
             {
                 System.Windows.Rect r = element.Current.BoundingRectangle;
                 if (r.Width <= 0) return;
-                int x = (int)(r.X + 10);
-                int y = (int)(r.Y + r.Height / 2);
+                // Auf den klickbaren Punkt des Knotens zielen - ein fester
+                // Offset (frueher +10 px) landete auf dem Symbol bzw. im
+                // Einzugsbereich und nicht auf der Beschriftung.
+                int x, y;
+                if (!TryGetClickPoint(element, r, out x, out y))
+                {
+                    x = (int)(r.X + r.Width / 2);
+                    y = (int)(r.Y + r.Height / 2);
+                }
                 SetCursorPos(x, y);
                 Thread.Sleep(250);
-                // Fokus-Klick
+                // Doppelklick: zwei Klicks dicht hintereinander (Abstand deutlich
+                // unter der Doppelklick-Zeit von Windows). Ein extra "Fokus-Klick"
+                // davor wuerde als Dreifachklick gewertet.
                 mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, IntPtr.Zero);
-                Thread.Sleep(60);
+                Thread.Sleep(40);
                 mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, IntPtr.Zero);
-                Thread.Sleep(400);
-                // Doppelklick
-                for (int i = 0; i < 2; i++)
-                {
-                    mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, IntPtr.Zero);
-                    Thread.Sleep(40);
-                    mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, IntPtr.Zero);
-                    Thread.Sleep(60);
-                }
+                Thread.Sleep(60);
+                mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, IntPtr.Zero);
+                Thread.Sleep(40);
+                mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, IntPtr.Zero);
                 Thread.Sleep(800);
             }
             catch (Exception ex) { Write("Doppelklick fehlgeschlagen: " + ex.Message); }
+        }
+
+        /// <summary>
+        /// Ermittelt den klickbaren Punkt eines UIA-Elements. GetClickablePoint
+        /// liefert den Punkt, den die UI Automation als treffbar ansieht - das ist
+        /// bei TreeView-Knoten die Beschriftung, nicht der Einzugsbereich.
+        /// </summary>
+        private static bool TryGetClickPoint(AutomationElement element, System.Windows.Rect rect, out int x, out int y)
+        {
+            x = 0; y = 0;
+            try
+            {
+                var p = element.GetClickablePoint();
+                if (!double.IsInfinity(p.X) && !double.IsInfinity(p.Y))
+                {
+                    x = (int)p.X;
+                    y = (int)p.Y;
+                    return true;
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        /// <summary>
+        /// Oeffnet den Editor per Doppelklick auf einen Baumknoten. Blue Prism
+        /// oeffnet den Prozess-/Objekt-Editor genau dann, wenn im Studio-Tab ein
+        /// Eintrag im Baum per Doppelklick geoeffnet wird (so startet er auch von
+        /// Hand). Deshalb: Fenster in den Vordergrund, Doppelklick auf den
+        /// klickbaren Punkt, danach pruefen, ob das Editorfenster da ist.
+        /// </summary>
+        private static bool TryDoubleClickOpen(AutomationElement item, AutomationElement tree, AutomationElement main, string name, int layoutBefore)
+        {
+            try
+            {
+                // Das BP-Fenster muss im Vordergrund sein, sonst gehen die
+                // Mausklicks an das Fenster, das gerade oben liegt.
+                if (mainWindowHandle != 0)
+ {
+                    NativeFocus.BringToFront(new IntPtr(mainWindowHandle));
+                    Thread.Sleep(400);
+                }
+
+                var describeBefore = DescribeWindows();
+                bool offscreen = false;
+                try { offscreen = item.Current.IsOffscreen; } catch { }
+                var rect = item.Current.BoundingRectangle;
+                Write("  Klick auf '" + name + "' bei (" + (int)rect.X + "," + (int)rect.Y + ") "
+                    + (int)rect.Width + "x" + (int)rect.Height + " offscreen=" + offscreen);
+
+                DoubleClick(item);
+
+                // Ist der Editor jetzt offen? (neues Fenster oder neue Layout-Zeile)
+                for (int i = 0; i < 8; i++)
+                {
+                    Thread.Sleep(700);
+                    int hwnd = DiffWindow(describeBefore, DescribeWindows());
+                    if (hwnd != 0)
+                    {
+                        EditorHwnd = hwnd;
+                        Write("  Editorfenster erkannt (neu): HWND=" + hwnd);
+                        return true;
+                    }
+                    // Der Nachweis ist die NEUE EditorLayout-Zeile - eine alte Zeile
+                    // aus einem vorherigen Lauf darf nicht als Erfolg gelten.
+                    if (ReadPatchLog("EditorLayout.").Count > layoutBefore) return true;
+                }
+
+                // Notfalls direkt an den TreeView senden: WM_LBUTTONDBLCLK loest
+                // im WinForms-TreeView das Doppelklick-Ereignis auch ohne echte
+                // Maus aus.
+                if (tree != null)
+                {
+                    int hwnd = tree.Current.NativeWindowHandle;
+                    if (hwnd != 0)
+                    {
+                        int cx = (int)(rect.X + rect.Width / 2) - (int)tree.Current.BoundingRectangle.X;
+                        int cy = (int)(rect.Y + rect.Height / 2) - (int)tree.Current.BoundingRectangle.Y;
+                        IntPtr lp = new IntPtr((cy << 16) | (cx & 0xFFFF));
+                        IntPtr treeHwnd = new IntPtr(hwnd);
+                        PostMessage(treeHwnd, 0x0201, new IntPtr(1), lp);   // WM_LBUTTONDOWN
+                        PostMessage(treeHwnd, 0x0202, IntPtr.Zero, lp);      // WM_LBUTTONUP
+                        PostMessage(treeHwnd, 0x0203, new IntPtr(1), lp);   // WM_LBUTTONDBLCLK
+                        PostMessage(treeHwnd, 0x0202, IntPtr.Zero, lp);      // WM_LBUTTONUP
+                        Write("  WM_LBUTTONDBLCLK an den TreeView gesendet (" + cx + "," + cy + ")");
+                        for (int i = 0; i < 8; i++)
+                        {
+                            Thread.Sleep(700);
+                            int newHwnd = DiffWindow(describeBefore, DescribeWindows());
+                            if (newHwnd != 0)
+                            {
+                                EditorHwnd = newHwnd;
+                                Write("  Editorfenster erkannt (neu, nach Doppelklick-Nachricht): HWND=" + newHwnd);
+                                return true;
+                            }
+                            if (ReadPatchLog("EditorLayout.").Count > layoutBefore) return true;
+                        }
+                    }
+                }
+            }
+            catch (Exception ex) { Write("  Doppelklick-Oeffnen fehlgeschlagen: " + ex.Message); }
+            return false;
         }
 
         /// <summary>Das Editorfenster (MDI-Kind) innerhalb des Hauptfensters suchen.</summary>
@@ -809,11 +934,12 @@ namespace BpPatch.UiaTest
             try
             {
                 var wins = FindAllSafe(main, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Window), 12);
-                if (wins == null) return null;
+                if (wins == null) { Write("  (UIA: keine Window-Elemente unter dem Hauptfenster)"); return FindEditorWindowNative(); }
                 foreach (AutomationElement w in wins)
                 {
                     try
                     {
+                        Write("  (UIA-Fenster: '" + (w.Current.Name ?? "") + "' Klasse=" + w.Current.ClassName + " HWND=" + w.Current.NativeWindowHandle + ")");
                         if (w.Current.NativeWindowHandle == mainWindowHandle) continue;
                         if (string.IsNullOrEmpty(w.Current.Name)) continue;
                         return w;
@@ -822,6 +948,200 @@ namespace BpPatch.UiaTest
                 }
             }
             catch { }
+            // UIA findet MDI-Kinder oft nicht als "Window" - dann nativ suchen.
+            return FindEditorWindowNative();
+        }
+
+        [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lParam);
+        [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, EnumWindowsProc cb, IntPtr lParam);
+        [DllImport("user32.dll")] private static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder s, int max);
+        [DllImport("user32.dll")] private static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder s, int max);
+        [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
+        [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+        [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT r);
+
+        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+        /// <summary>
+        /// Liste der sichtbaren Fenster (HWNDs) des Blue-Prism-Prozesses. Damit
+        /// laesst sich das Editorfenster eindeutig bestimmen: es ist das Fenster,
+        /// das nach dem Doppelklick neu dazukommt.
+        /// </summary>
+/// <summary>
+        /// Fensterliste (HWND, Titel, Klasse, Groesse) fuer die Diagnose.
+        /// </summary>
+        private static List<string> DescribeWindows()
+        {
+            var list = new List<string>();
+            try
+            {
+                var main = new IntPtr(mainWindowHandle);
+                EnumChildWindows(main, delegate(IntPtr h, IntPtr l)
+                {
+                    try
+                    {
+                        if (!IsWindowVisible(h)) return true;
+                        RECT r;
+                        GetWindowRect(h, out r);
+                        int ww = r.Right - r.Left;
+                        int hh = r.Bottom - r.Top;
+                        if (ww < 150 || hh < 100) return true;
+                        var sb = new System.Text.StringBuilder(256);
+                        GetWindowText(h, sb, sb.Capacity);
+                        var cb = new System.Text.StringBuilder(128);
+                        GetClassName(h, cb, cb.Capacity);
+                        list.Add(h.ToInt32() + " '" + sb.ToString() + "' " + cb.ToString() + " " + ww + "x" + hh);
+                    }
+                    catch { }
+                    return true;
+                }, IntPtr.Zero);
+            }
+            catch { }
+            return list;
+        }
+
+        /// <summary>HWND des zuletzt erkannten Editorfensters.</summary>
+        private static int EditorHwnd = 0;
+
+        /// <summary>
+        /// Vergleicht zwei Fensterlisten und liefert das HWND des neuen Fensters
+        /// (0, wenn keins dazugekommen ist).
+        /// </summary>
+        private static int DiffWindow(List<string> before, List<string> now)
+        {
+            try
+            {
+                foreach (string line in now)
+                {
+                    int space = line.IndexOf(' ');
+                    if (space <= 0) continue;
+                    int hwnd;
+                    if (!int.TryParse(line.Substring(0, space), out hwnd)) continue;
+                    bool known = false;
+                    foreach (string b in before)
+                    {
+                        int sp2 = b.IndexOf(' ');
+                        if (sp2 <= 0) continue;
+                        int hb;
+                        if (!int.TryParse(b.Substring(0, sp2), out hb)) continue;
+                        if (hb == hwnd) { known = true; break; }
+                    }
+                    if (known) continue;
+                    Write("  neues Fenster: " + line);
+                    return hwnd;
+                }
+            }
+            catch { }
+            return 0;
+        }
+        private static List<int> SnapshotWindows()
+        {
+            var result = new List<int>();
+            try
+            {
+                var main = new IntPtr(mainWindowHandle);
+                EnumChildWindows(main, delegate(IntPtr h, IntPtr l) { result.Add(h.ToInt32()); return true; }, IntPtr.Zero);
+                EnumWindows(delegate(IntPtr h, IntPtr l)
+                {
+                    try
+                    {
+                        uint pid;
+                        GetWindowThreadProcessId(h, out pid);
+                        foreach (Process p in Process.GetProcessesByName("BpLauncher"))
+                            if (p.Id == pid) { result.Add(h.ToInt32()); break; }
+                        foreach (Process p in Process.GetProcessesByName("Automate"))
+                            if (p.Id == pid) { result.Add(h.ToInt32()); break; }
+                    }
+                    catch { }
+                    return true;
+                }, IntPtr.Zero);
+            }
+            catch { }
+            return result;
+        }
+
+        /// <summary>
+        /// Sucht das Fenster, das seit dem Snapshot neu dazugekommen ist -
+        /// das ist der gerade geoeffnete Editor.
+        /// </summary>
+        private static int FindNewWindow(List<int> before)
+        {
+            try
+            {
+                var main = new IntPtr(mainWindowHandle);
+                int found = 0;
+                EnumChildWindows(main, delegate(IntPtr h, IntPtr l)
+                {
+                    try
+                    {
+                        if (found != 0) return false;
+                        if (h.ToInt32() == mainWindowHandle) return true;
+                        if (before.Contains(h.ToInt32())) return true;
+                        if (!IsWindowVisible(h)) return true;
+                        RECT r;
+                        GetWindowRect(h, out r);
+                        int ww = r.Right - r.Left;
+                        int hh = r.Bottom - r.Top;
+                        if (ww < 200 || hh < 150) return true;
+                        found = h.ToInt32();
+                    }
+                    catch { }
+                    return true;
+                }, IntPtr.Zero);
+                if (found != 0) return found;
+            }
+            catch { }
+            return 0;
+        }
+
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RECT { public int Left, Top, Right, Bottom; }
+
+        /// <summary>
+        /// Sucht das Editorfenster nativ. Der Blue-Prism-Editor (frmProcess) ist ein
+        /// MDI-Kind des Hauptfensters und taucht in der UIA-Hierarchie nicht
+        /// zwingend als Window-Element auf - deshalb hier ueber die
+        /// Fenster-Enummeration von Windows.
+        /// </summary>
+        private static AutomationElement FindEditorWindowNative()
+        {
+            try
+            {
+                var main = new IntPtr(mainWindowHandle);
+                var candidates = new List<IntPtr>();
+                EnumChildWindows(main, delegate(IntPtr h, IntPtr l) { candidates.Add(h); return true; }, IntPtr.Zero);
+
+                foreach (IntPtr h in candidates)
+                {
+                    try
+                    {
+                        if (h == main) continue;
+                        if (!IsWindowVisible(h)) continue;
+
+                        var sb = new System.Text.StringBuilder(512);
+                        GetWindowText(h, sb, sb.Capacity);
+                        string title = sb.ToString();
+
+                        var cb = new System.Text.StringBuilder(256);
+                        GetClassName(h, cb, cb.Capacity);
+                        string cls = cb.ToString();
+
+                        RECT r;
+                        GetWindowRect(h, out r);
+                        int ww = r.Right - r.Left;
+                        int hh = r.Bottom - r.Top;
+                        if (ww < 200 || hh < 150) continue;
+
+                        Write("  (natives Fenster: '" + title + "' Klasse=" + cls + " HWND=" + h + " " + ww + "x" + hh + ")");
+
+                        var el = AutomationElement.FromHandle(h);
+                        if (el != null) return el;
+                    }
+                    catch { }
+                }
+            }
+            catch (Exception ex) { Write("  native Fenstersuche fehlgeschlagen: " + ex.Message); }
             return null;
         }
 

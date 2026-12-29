@@ -45,7 +45,14 @@
       Hook: `ZoomResetHooks.ApplyZoomToAllPages` in `ctlProcessViewer.DoZoom` (aftercall `InvalidateView`),
       Feature `fix07GlobalZoom`. Deckt alle Zoomwege ab (ComboBox, Zoom-In/Out, dynamischer Zoom).
       Spec: `specs/fix-07-global-zoom.md`
-- [ ] **GUI-Nachweis Fix 04/05 (manuell durch Martin)** - der UI-Automat oeffnet in dieser Installation
+- [x] **GUI-Nachweis Fix 04/05 (automatisiert, 29.12.2026 19:38-19:39)** - der Editor laesst sich
+      jetzt oeffnen: Doppelklick auf den TreeView-Knoten (WM_LBUTTONDBLCLK an den TreeView;
+      der synthetische Maus-Doppelklick allein reicht in dieser Umgebung nicht), danach
+      WM_CLOSE an das neu entstandene Fenster.
+      Logzeilen: `EditorLayout.Anordnung gesetzt: Skills-Leiste=ausgeblendet, applyLayout=True`
+      und `StudioRefresh.Editorfenster geschlossen - Studio-Refresh unterdrueckt
+      (Lock-Status aktualisiert)` -> `ERGEBNIS Fix 05: OK`, `ERGEBNIS: Editor-Test bestanden`.
+- [ ] **GUI-Nachweis Fix 04/05 zusaetzlich manuell (Martin)** - der UI-Automat oeffnet in dieser Installation
       den Process Studio nicht: Doppelklick auf den Baumknoten, Rechtsklick und Shift+F10 fuehren
       kein Popup und kein Editorfenster auf (kein Fenster mit der Klasse #32768 gefunden, keine
       UIA-Fensterbewegung). Der Editor-Test im UIA-Werkzeug (`--editor-only`) ist vorbereitet und
