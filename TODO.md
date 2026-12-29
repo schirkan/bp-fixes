@@ -121,3 +121,11 @@
       Shadow gebaut, `PRUEFUNG OK` fuer alle drei gepatchten Assemblies, Exit-Code 0.
 - [x] **Demo-Modus verifiziert**: `BpTools.exe run --plan demo` -> `DEMO | IsUnicode=False |
       GEPATCHT | loc=...shadow...Internationalisation.dll`.
+- [x] **GUI-Test ueber `BpTools.exe uia-test` verifiziert** (29.12.2026, 18:52-19:01, interaktive Sitzung):
+      Anmeldung, Studio-Tab, Filterlauf, Control Room und System-Tab liefen durch,
+      `ERGEBNIS: OK - der Filterwert hat den Tabwechsel ueberlebt`, Exit-Code 0.
+      Logzeilen heute: `MainWindowTitle ... (patched)`, `StudioFilter.Filtertext gemerkt: system` /
+      `StudioFilter.Filter wiederhergestellt: system`, `StudioFilterPerf ... Treffer=3 Knoten=7
+      Dauer=393/69/87 ms`, `ControlRoomPerf.ControlRoom geladen: Dauer=1111 ms Knoten=14`.
+      Unveraendert offen: der Editor laesst sich in dieser Installation nicht per Automatik oeffnen
+      (12 Kandidaten, `Kontextmenues gefunden: 0`) - Fix 04/05 und Fix 08 bleiben manuell zu pruefen.
