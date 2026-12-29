@@ -105,3 +105,6 @@
       Spec `specs/fix-08-shift-wheel-tab-switch.md`
 - [ ] **GUI-Nachweis Fix 08**: im echten Editor Shift + Mausrad ueber der Page-Leiste ->
       die Page wechselt (Log: `Shortcut.Seitenwechsel per Shift+Mausrad -> Page n von m`)
+- [x] **Projektuebersicht (README.md)**: alle Fixes, Bedienung, Ordnerstruktur, Werkzeuge,
+      Nachweis-Logzeilen und offene Punkte in einer Datei. `specs/README.md` und
+      `patches/README.md` sind jetzt Indizes mit Verweisen.

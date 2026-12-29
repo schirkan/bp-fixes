@@ -1,29 +1,268 @@
 # BP Fixes
 
-Patches und Funktionserweiterungen fuer Blue Prism Enterprise 7.5.1 - ohne Eingriff in die
-Installation (keine DLL im Anwendungsverzeichnis).
+Patches und Funktionserweiterungen fuer **Blue Prism Enterprise 7.5.1** - ohne Eingriff in die
+Installation. Es wird **keine DLL in das Anwendungsverzeichnis** (`Program Files`) gelegt:
+Blue Prism startet ueber einen eigenen Launcher, der eine *Shadow-Anwendungsbasis* mit den
+gepatchten Assemblies erzeugt.
+
+Stand: 29.12.2026 | 8 Fixes | 22 Patchregeln | Blue Prism 7.5.1.18099, .NET Framework 4.8
+
+---
 
 ## Schnellstart
-```
-powershell -File scripts\\build.ps1        # baut Runtime, Demo und Launcher
-powershell -File scripts\\run-demo.ps1      # Nachweis: Patch wirkt
+
+```powershell
+# 1. Bauen (Runtime, Tests, Launcher) und in artifacts\patchdir ablegen
+powershell -ExecutionPolicy Bypass -File scripts\build.ps1
+
+# 2. Blue Prism gepatcht starten
+artifacts\patchdir\BpLauncher.exe --bp-dir "C:\Program Files\Blue Prism Limited\Blue Prism Automate" `
+                                    --patch-dir "<Projekt>\artifacts\patchdir" `
+                                    --plan "<Projekt>\artifacts\patchdir\patch.json"
 ```
 
-Blue Prism starten (gepatcht):
-```
-artifacts\\patchdir\\BpLauncher.exe --bp-dir "C:\\Program Files\\Blue Prism Limited\\Blue Prism Automate" --patch-dir "<Pfad>\\artifacts\\patchdir" --plan "<Pfad>\\artifacts\\patchdir\\patch.json"
+Blue Prism laeuft danach normal - der Fenstertitel endet auf ` (patched)`. Die Original-
+installation bleibt unangetastet; Rueckbau = regulaere Verknuepfung starten.
+
+Nur patchen, ohne die Anwendung zu starten:
+
+```powershell
+artifacts\patchdir\BpLauncher.exe --bp-dir "C:\Program Files\Blue Prism Limited\Blue Prism Automate" `
+                                    --patch-dir "artifacts\patchdir" --plan "artifacts\patchdir\patch.json" `
+                                    --prepare-only
 ```
 
-## Aufbau
-| Pfad | Inhalt |
-|---|---|
-| `src/BpPatch.Runtime` | Patch-Engine (dnlib), Resolver, Shadow-Bauer, Bootstrapper |
-| `src/BpLauncher` | Startet BP in einer AppDomain mit Shadow-Anwendungsbasis |
-| `src/BpPatch.Demo` | Nachweis-Harness |
-| `patches/<patch>` | Patch-Plan (`patch.json`) + Beschreibung |
-| `specs/` | Spezifikationen (Mechanismus, Umgebung, Strategie) |
-| `scripts/` | build / decompile / run-demo |
-| `artifacts/patchdir` | Deployment-Ordner (Runtime, Launcher, Plan, Shadow) |
+### Zentrale Konfiguration
 
-Details zum Mechanismus: `specs/runtime-extension-mechanism.md`.
-Umgebung: `specs/environment-inventory.md`. Regeln/Status: `AGENTS.md`.
+`artifacts\patchdir\bp-patch.config.json` steuert alle Fixes ueber Feature-Flags und
+Default-Werte. Ein abgeschaltetes Flag wirkt auf **zwei** Ebenen:
+
+1. **Patch-Zeit** - die Regel wird gar nicht erst angewendet (der Originalcode bleibt).
+2. **Laufzeit** - der Hook prueft das Flag zusaetzlich und verhaelt sich wie vorher.
+
+Vorlage: `config/bp-patch.config.json` (wird beim Build nur kopiert, wenn noch keine Datei
+existiert - eigene Werte bleiben erhalten).
+
+Abschnitte der Config:
+
+| Abschnitt | Schluessel | Standard |
+|-----------|-----------|----------|
+| `features` | `fix01…fix08` | alle `true` |
+| `editorToolbars` | `skillsToolbarVisible`, `standardVisible`, `fontVisible`, `debugVisible`, `searchVisible`, `applyLayout`, `rows[]` | Skills-Leiste aus, uebrige an |
+| `editorZoom` | `percent`, `resetCamera`, `applyToAllPages` | 100 / false / true |
+| `editorShortcuts` | `shiftWheelSwitchesTabs`, `shiftWheelSwitchesEditorPages`, `altWheelCameraHorizontal` | alle `true` |
+
+---
+
+## Die Fixes
+
+| # | Thema | Wirkung | Feature-Flag |
+|---|-------|---------|--------------|
+| 01 | Studio-Filterlauf | Der komplette Filterlauf in `GroupTreeControl.aps` wird durch einen Hook ersetzt: Debounce 300 ms, gezieltes Expandieren der Trefferpfade, Match auf `TreeNode.Name`. Statt Klon + `ExpandAll` + Cache-Invalidierung + Rechteabfragen je Knoten. | `fix01StudioFilterPerformance` |
+| 02 | Filterwert merken | Der Filtertext des Studio-Baums bleibt beim Tabwechsel erhalten - **ausschliesslich im Arbeitsspeicher**, ohne Persistenz in UserConfig/DB/Registry. | `fix02StudioFilterMemory` |
+| 03 | Control Room | Repaint-Bundelung um den Queue-Baumaufbau (ein Repaint statt 200) plus Mess-Hooks fuer OnLoad, Queue-Baum und RefreshView. | `fix03ControlRoomRenderPerformance` |
+| 04 | Editor-Toolbars | Beim Oeffnen des Editors wird die Toolbar-Anordnung neu gesetzt: `SkillsToolbarPanel` initial ausgeblendet, Positionen und Sichtbarkeit aus der Config. Die linke Werkzeugpalette wird bewusst **nicht** angefasst. | `fix04EditorToolbarLayout` |
+| 05 | Editor schliessen | Das Schliessen des Editorfensters loest keinen Reload des Studio-Tabs mehr aus (nur der Lock-Status des Knotens wird weiterhin aktualisiert). | `fix05NoStudioRefreshOnEditorClose` |
+| 06 | Startzoom | Beim Laden eines Prozesses/Objekts wird der Zoom **aller Seiten** auf 100 % gesetzt - **ohne** das Prozess-XML zu aendern (der gespeicherte Zoom bleibt unangetastet). | `fix06ResetZoomOnLoad` |
+| 07 | Globaler Zoom | Ein eingestellter Zoom gilt fuer **alle Seiten** des Prozesses, unabhaengig vom Bedienweg (ComboBox, Zoom-In/Out, dynamischer Zoom). | `fix07GlobalZoom` |
+| 08 | Mausrad | **Shift** + Mausrad wechselt die Pages im Editor-Tabcontrol bzw. die Tabs im Hauptfenster. **Strg** + Mausrad zoomt unveraendert (Originalpfad), **Alt** + Mausrad bewegt die Kamera horizontal. | `fix08ShiftWheelTabSwitch` |
+
+Details je Fix: `specs/fix-XX-*.md`. Patch-Plaene: `patches/fix-XX-*/patch.json`.
+
+### Neue Mausrad-Belegung (Fix 08)
+
+| Eingabe | Wirkung |
+|---------|---------|
+| Strg + Mausrad | Zoom - unveraendert, der Originalcode laeuft unangetastet |
+| **Shift + Mausrad** | Seitenwechsel (Pages im Editor, Tabs im Hauptfenster) |
+| Alt + Mausrad | Kamera horizontal |
+| Mausrad | Kamera vertikal |
+
+Umsetzung ueber einen `IMessageFilter` auf `WM_MOUSEWHEEL`: bei Strg liefert der Filter
+`false` zurueck (damit der Original-Zoom greift), geschluckt werden nur Shift und Alt.
+
+---
+
+## Wie der Mechanismus funktioniert
+
+```
+dekompilieren (ILSpy)  ->  IL patchen (dnlib)  ->  Shadow-Anwendungsbasis  ->  eigener Launcher
+   src/decompiled/          patches/*.json        artifacts/patchdir/shadow    artifacts/patchdir/BpLauncher.exe
+```
+
+1. **Dekompilieren** - `scripts/decompile.ps1` legt den ILSpy-Output nach `src/decompiled/`.
+2. **Patchen** - die Regeln in `patch.json` beschreiben den Eingriff: Ziel-Assembly, Methode,
+   Aktion und Hook. Die Aktionen sind `trace`, `replaceBody`, `replaceBodyWithThis` und
+   `injectHook`; die Hooks liegen in der externen Runtime-Assembly `BpPatch.Runtime.dll`.
+3. **Shadow** - der Launcher legt eine vollstaendige Kopie der Blue-Prism-Installation an und
+   ersetzt dort die gepatchten Assemblies. Die Originale bleiben unangetastet.
+4. **Start** - Blue Prism laeuft mit dieser Anwendungsbasis; die Runtime-Assembly wird im
+   Load-Kontext nachgeladen und registriert die Hooks zur Laufzeit.
+
+Drei Fallen, die den Mechanismus erst funktionsfaehig gemacht haben: der Shadow-Eintrag muss
+**physisch** ersetzt werden (Hardlink loeschen, nicht nur ueberschreiben), die Runtime-Assembly
+muss per `Assembly.Load(byte[])` im Load-Kontext liegen, und der Lade-Nachweis laeuft ueber
+den Fenstertitel.
+
+Ausfuehrlich: `specs/runtime-extension-mechanism.md`.
+
+### Patch-Plan-Format
+
+```json
+{
+  "rules": [
+    {
+      "targetAssembly": "AutomateUI",
+      "typeName": "AutomateUI.frmApplication",
+      "methodName": "OnShown",
+      "action": "injectHook",
+      "hookAssembly": "BpPatch.Runtime",
+      "hookType": "BpPatch.Runtime.Plugin.ShortcutHooks",
+      "hookMethod": "EnableShiftWheelTabSwitch",
+      "hookArgument": "this",
+      "hookPosition": "start",
+      "feature": "fix08ShiftWheelTabSwitch"
+    }
+  ]
+}
+```
+
+| Feld | Bedeutung |
+|------|-----------|
+| `targetAssembly` / `typeName` / `methodName` | Eingriffspunkt in Blue Prism |
+| `action` | `trace` \| `replaceBody` \| `replaceBodyWithThis` \| `injectHook` |
+| `hookType` / `hookMethod` | Ziel des Hooks (immer in der externen Runtime) |
+| `hookArgument` | `none` \| `this` \| `param1` \| `param2` |
+| `hookPosition` | `start` \| `end` \| `aftercall` |
+| `hookAfterMethod` | Methode, deren Aufruf als Einfuegepunkt dient (`aftercall`) |
+| `feature` | Feature-Flag aus der zentralen Config - ist es aus, wird die Regel nicht angewendet |
+
+---
+
+## Ordnerstruktur
+
+```
+projects/bp-fixes/
+├─ README.md                      diese Datei
+├─ AGENTS.md                      Projektregeln, Status, offene Punkte
+├─ DECISIONS.md                   dokumentierte Architekturentscheidungen
+├─ TODO.md                        Erledigt / offen
+├─ config/
+│  └─ bp-patch.config.json        Vorlage der zentralen Config (Feature-Flags)
+├─ context/                       Zugangsdaten (git-ignored)
+├─ patches/                       Patch-Plaene
+│  ├─ combined/patch.json         alle 22 Regeln - der Deployment-Standard
+│  ├─ fix-01…fix-08-*/patch.json  Einzelplan je Fix
+│  └─ demo-trace/                 Nachweis-Harness
+├─ scripts/
+│  ├─ build.ps1                   baut alle Projekte, legt den Deployment-Ordner an
+│  ├─ decompile.ps1               ILSpy-Dekompilierung
+│  ├─ run-fixes.ps1               Start mit allen Fixes
+│  ├─ run-uia-test.ps1            GUI-Test (Anmeldung, Studio-Tab, Fix 08)
+│  ├─ run-in-interactive-session.ps1  GUI-Test in Session 1 starten
+│  ├─ measure-filter-comparison.ps1   Filterlauf: optimiert vs. Original
+│  └─ deploy-target.ps1           Ausrollung auf ein Zielsystem
+├─ specs/                         Analyse und Umsetzung je Fix
+├─ src/
+│  ├─ BpPatch.Runtime/            Patch-Engine (dnlib) + Hooks + Config
+│  ├─ BpLauncher/                 startet BP in der AppDomain mit Shadow-Basis
+│  ├─ BpPatch.Test/               Logik-, Restore- und Laufzeit-Rauchtest
+│  ├─ BpPatch.UiaTest/            automatisierter GUI-Test (UI Automation)
+│  ├─ BpPatch.Inspect/            statische IL-Verifikation
+│  ├─ BpPatch.Demo/               Nachweis-Harness
+│  └─ decompiled/                 ILSpy-Output (git-ignored)
+└─ artifacts/patchdir/            Deployment-Ordner (git-ignored)
+   ├─ BpLauncher.exe + .config    Start von Blue Prism
+   ├─ BpPatch.Runtime.dll         die Hook-Assembly (wird zur Laufzeit geladen)
+   ├─ BpPatch.*.exe               Test- und Inspektionswerkzeuge
+   ├─ patch.json                  aktiver Patch-Plan
+   ├─ bp-patch.config.json        zentrale Config (Feature-Flags)
+   ├─ patched/                    die gepatchten Assemblies
+   │  ├─ AutomateUI.dll           Fix 01-05, 07, 08
+   │  ├─ AutomateProcessCore.dll   Fix 06 (XML-Schutz)
+   │  └─ AutomateControls.dll      Fix 02
+   ├─ shadow/                     Shadow-Anwendungsbasis (vollstaendige BP-Kopie)
+   └─ *.log                       bp-patch.log, uia-test*.log, Messprotokolle
+```
+
+---
+
+## Werkzeuge
+
+| Werkzeug | Zweck |
+|----------|-------|
+| `BpLauncher.exe` | Startet Blue Prism gepatcht; `--prepare-only` patcht ohne Start |
+| `BpPatch.Test.exe` | Logik-, Restore- und Laufzeit-Rauchtest der gepatchten Assembly |
+| `BpPatch.Inspect.exe` | statischer Nachweis: IL + Hook-Referenzen der gepatchten Methoden |
+| `BpPatch.UiaTest.exe` | GUI-Test (Anmeldung, Studio-Tab, Shift-Mausrad) |
+| `BpPatch.Demo.exe` | Nachweis-Harness fuer den Patch-Mechanismus |
+
+Rauchtest:
+
+```powershell
+artifacts\patchdir\BpPatch.Test.exe --smoke artifacts\patchdir\patched\AutomateUI.dll artifacts\patchdir\shadow
+```
+
+Erwartet: `ERGEBNIS: RAUCHTEST BESTANDEN` - mit IL-Nachweis und JIT-Compile je gepatchter Methode.
+
+### GUI-Test
+
+Der Gateway laeuft in Session 0 und sieht den Desktop nicht. Der GUI-Test laeuft deshalb ueber
+eine geplante Aufgabe in der interaktiven Sitzung:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\run-in-interactive-session.ps1 `
+  -Script scripts\run-uia-test.ps1 -ScriptArgs '-EditorOnly' `
+  -LogPath "<Projekt>\artifacts\patchdir\uia-test-detail.log" -TimeoutSec 900
+```
+
+`scripts/run-uia-test.ps1` kennt die Parameter `-Filter <text>` (Standard `system`),
+`-EditorOnly` (nur der Editor-Test) und `-Baseline` (Filterlauf ueber den Originalpfad fuer
+den Vorher/Nachher-Vergleich).
+
+---
+
+## Nachweis-Logzeilen
+
+Im Log `artifacts/patchdir/bp-patch.log`:
+
+| Logzeile | Fix |
+|----------|-----|
+| `StudioFilterPerf.Filter angewandt [<baum>]: '<text>' Treffer=<n> Knoten=<n> Dauer=<n> ms` | 01 |
+| `StudioFilter.Filtertext gemerkt: <text>` / `StudioFilter.Filter wiederhergestellt: <text>` | 02 |
+| `ControlRoomPerf.ControlRoom geladen: Dauer=<n> ms Knoten=<n>` | 03 |
+| `EditorLayout.Anordnung gesetzt: Skills-Leiste=ausgeblendet, applyLayout=True` | 04 |
+| `StudioRefresh.Editorfenster geschlossen - Studio-Refresh unterdrueckt (Lock-Status aktualisiert)` | 05 |
+| `ZoomReset.Startzoom <n> % gesetzt: Seiten=<n> (XML-Werte gesichert)` | 06 |
+| `ZoomReset.Zoom <n> % auf alle Seiten gesetzt` | 07 |
+| `Shortcut.Seitenwechsel per Shift+Mausrad -> Page <n> von <m>` | 08 |
+
+Zusaetzlich protokolliert `ZoomReset.XML-Schutz: Originalzoom wiederhergestellt: Seiten=<n>` -
+der Beleg, dass das Prozess-XML unveraendert bleibt.
+
+---
+
+## Offene Punkte
+
+- **GUI-Nachweis** fuer Fix 04/05 und Fix 08 im echten Editor: der UI-Automat oeffnet den
+  Process Studio in dieser Installation nicht (kein Kontextmenue, kein Editorfenster) - die
+  Pruefung erfolgt manuell.
+- **Messaufbau** auf einem Zielsystem mit vielen Prozessen, Gruppen und Berechtigungen
+  (hier nur 7-14 Knoten, daher kein messbarer Unterschied).
+- **Zielsystem** festlegen: Blue-Prism-Version, Installationspfad, Benutzerrechte, Startweg.
+- **Deployment** auf ein Zielsystem ohne Schreibrecht auf `Program Files` (`scripts/deploy-target.ps1`
+  ist vorbereitet).
+- **Fix 03 Stufe 2**: Queue-Baum- und Rechte-Cache - braucht einen anderen Mechanismus als den
+  Hook, weil der Originalrumpf obfuskierte Ressourcen-IDs nutzt.
+
+Gesamtuebersicht: `TODO.md`. Entscheidungen mit Begruendung: `DECISIONS.md`.
+
+---
+
+## Regeln
+
+- Die Originalinstallation wird **nie** veraendert - alle gepatchten Assemblies liegen im
+  Deployment-Ordner bzw. in der Shadow-Basis.
+- Andere Blue-Prism-Projekte im Workspace werden nur **lesend** als Referenz verwendet.
+- Zugangsdaten ausschliesslich unter `context/` (git-ignored).
+- Das Git-Repo ist lokal ohne Remote; Veroeffentlichung nur auf explizite Freigabe.

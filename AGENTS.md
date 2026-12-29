@@ -65,8 +65,12 @@ eigenen Launcher bzw. eine Shadow-Anwendungsbasis.
   in `frmApplication.OnShown`, MessageFilter auf WM_MOUSEWHEEL, Feature `fix08ShiftWheelTabSwitch`,
   Config `editorShortcuts`). Belegung: Strg = Zoom (unveraendert, Originalpfad), Shift = Seitenwechsel/Tabs,
   Alt = Kamera horizontal.
+- **Fix 06/07 (Zoom)**: Startzoom 100 % auf allen Seiten ohne XML-Aenderung (Hook in
+  `BluePrismProcess.GetSubSheetXML`), danach ein Zoom fuer alle Seiten (Hook in `ctlProcessViewer.DoZoom`).
+- **Doku**: `README.md` ist die Projektuebersicht (Schnellstart, alle Fixes, Ordnerstruktur,
+  Werkzeuge, Logzeilen, offene Punkte). `specs/README.md` und `patches/README.md` sind Indizes.
 - Offen: belastbarer Fix-01-Messvergleich (Testfilter muss Knoten treffen), Fix 03 Messung,
-  Zielsysteme, Deployment-Skript, GUI-Nachweis fuer Fix 04/05
+  Zielsysteme, Deployment-Skript, GUI-Nachweis fuer Fix 04/05 und Fix 08
 
 ## Git
 - **Repo-Typ:** lokal ohne GitHub
@@ -79,7 +83,7 @@ eigenen Launcher bzw. eine Shadow-Anwendungsbasis.
 
 ## Projektdateien
 - `AGENTS.md` - Uebersicht, Status, Git-Sektion
-- `README.md` - Schnellstart und Aufbau
+- `README.md` - Projektuebersicht: Schnellstart, alle Fixes, Ordnerstruktur, Werkzeuge, Logzeilen
 - `DECISIONS.md` - Entscheidungen mit Begruendung
 - `TODO.md` - offene und erledigte Punkte
 - `specs/environment-inventory.md` - Ist-Zustand der BP-Installation
