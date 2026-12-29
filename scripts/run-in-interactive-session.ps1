@@ -20,9 +20,17 @@ Remove-Item $LogPath -ErrorAction SilentlyContinue
 
 if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false }
 
-$argument = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $Script + '"'
-if ($ScriptArgs) { $argument += ' ' + $ScriptArgs }
-$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $argument
+# Eine EXE wird direkt gestartet, ein PowerShell-Skript ueber powershell.exe.
+# So kann BpTools.exe (uia-test) in der interaktiven Sitzung laufen, ohne dass
+# ein ExecutionPolicy-Bypass noetig ist.
+$isExe = $Script.ToLowerInvariant().EndsWith('.exe')
+if ($isExe) {
+  $action = New-ScheduledTaskAction -Execute $Script -Argument $ScriptArgs
+} else {
+  $argument = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $Script + '"'
+  if ($ScriptArgs) { $argument += ' ' + $ScriptArgs }
+  $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $argument
+}
 # RunLevel Limited: mit "Highest" blockiert UIPI die UIA-Fokus- und Tastatureingabe
 # (Blue Prism laeuft als normaler Benutzerprozess, "Zugriff verweigert").
 $principal = New-ScheduledTaskPrincipal -UserId 'OPENCLAWPC\Admin' -LogonType Interactive -RunLevel Limited

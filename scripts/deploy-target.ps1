@@ -1,25 +1,19 @@
+# Kopiert den Deployment-Ordner auf ein Zielsystem.
+#
+# Ersetzt durch: BpTools.exe deploy --target <Verzeichnis>
+# Diese Datei bleibt als Kompatibilitaets-Wrapper erhalten.
+#
+# Wichtig: die zentrale Config (bp-patch.config.json) wird mitkopiert - ohne sie
+# koennen die Feature-Flags auf dem Zielsystem nicht abgeschaltet werden.
 param(
   [string]$Target = "C:\BP-Patches",
-  [string]$BpDir = "C:\Program Files\Blue Prism Limited\Blue Prism Automate"
+  [string]$BpDir = "C:\Program Files\Blue Prism Limited\Blue Prism Automate",
+  [string]$PatchDir = (Join-Path (Split-Path -Parent $PSScriptRoot) "artifacts\patchdir")
 )
 
 $ErrorActionPreference = "Stop"
-$src = Join-Path (Split-Path -Parent $PSScriptRoot) "artifacts\patchdir"
+$tools = Join-Path $PatchDir "BpTools.exe"
+if (-not (Test-Path $tools)) { throw "BpTools.exe fehlt: $tools (erst scripts\build.ps1 ausfuehren)" }
 
-Write-Host "Deployment nach $Target"
-New-Item -ItemType Directory -Force -Path $Target | Out-Null
-foreach ($f in "BpLauncher.exe","BpPatch.Runtime.dll","BpPatch.Demo.exe","dnlib.dll","patch.json") {
-  $p = Join-Path $src $f
-  if (Test-Path $p) { Copy-Item $p $Target -Force; Write-Host "  kopiert: $f" }
-}
-
-$bat = Join-Path $Target "Start-BluePrism-gepatcht.cmd"
-@
-@echo off
-rem Startet Blue Prism ueber den Patch-Launcher (kein Eingriff in die Installation)
-"%~dp0BpLauncher.exe" --bp-dir "__BPDIR__" --patch-dir "%~dp0" --plan "%~dp0patch.json"
-@ | Set-Content -Path $bat -Encoding ASCII
-(Get-Content $bat) -replace "__BPDIR__", $BpDir | Set-Content -Path $bat -Encoding ASCII
-
-Write-Host "Startskript: $bat"
-Write-Host "Hinweis: Beim ersten Start wird der Shadow-Ordner (Junctions/Hardlinks) angelegt."
+& $tools deploy --target $Target --bp-dir $BpDir --patch-dir $PatchDir
+exit $LASTEXITCODE

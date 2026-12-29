@@ -69,8 +69,17 @@ eigenen Launcher bzw. eine Shadow-Anwendungsbasis.
   `BluePrismProcess.GetSubSheetXML`), danach ein Zoom fuer alle Seiten (Hook in `ctlProcessViewer.DoZoom`).
 - **Doku**: `README.md` ist die Projektuebersicht (Schnellstart, alle Fixes, Ordnerstruktur,
   Werkzeuge, Logzeilen, offene Punkte). `specs/README.md` und `patches/README.md` sind Indizes.
+- **Hauptwerkzeug `BpTools.exe`** (net48, `src/BpTools`): ersetzt die PowerShell-Skripte
+  `run-fixes.ps1`, `run-fix02.ps1`, `run-demo.ps1`, `run-uia-test.ps1`,
+  `measure-filter-comparison.ps1` und `deploy-target.ps1` (die Skripte bleiben als
+  Kompatibilitaets-Wrapper). Befehle: `deploy`, `run`, `uia-test`, `measure`.
+  `build.ps1`, `decompile.ps1` und `run-in-interactive-session.ps1` bleiben PowerShell.
+- **Deployment korrigiert**: `bp-patch.config.json` wird mitkopiert (ohne sie sind die
+  Feature-Flags auf dem Zielsystem nicht abschaltbar). `deploy` bricht mit Exit-Code 3 ab,
+  wenn die Config fehlt. `run` faellt auf das `patch.json` neben dem Launcher zurueck,
+  wenn kein `patches/`-Ordner existiert (Zielsystem).
 - Offen: belastbarer Fix-01-Messvergleich (Testfilter muss Knoten treffen), Fix 03 Messung,
-  Zielsysteme, Deployment-Skript, GUI-Nachweis fuer Fix 04/05 und Fix 08
+  Zielsysteme, GUI-Nachweis fuer Fix 04/05 und Fix 08
 
 ## Git
 - **Repo-Typ:** lokal ohne GitHub
@@ -102,9 +111,10 @@ eigenen Launcher bzw. eine Shadow-Anwendungsbasis.
 - `src/BpPatch.Demo` - Nachweis-Harness
 - `src/BpPatch.Inspect` - statische Verifikation einer gepatchten Assembly (IL + Hook-Referenzen)
 - `src/BpPatch.Test` - Logik-/Restore-Test und Laufzeit-Rauchtest der gepatchten Assembly
+- `src/BpTools` - Hauptwerkzeug: deploy / run / uia-test / measure
 - `patches/fix-02-studio-filter-memory` - Patch-Plan Fix 02 (In-Memory-Filter)
 - `patches/fix-01-studio-treeview-filter-performance` - Patch-Plan Fix 01 (Filter-Performance)
-- `patches/combined` - Plan mit beiden Fixes (Deployment-Plan, `scripts/run-fixes.ps1`)
+- `patches/combined` - Deployment-Plan mit allen 22 Regeln (`BpTools.exe run --plan combined`)
 - `patches/demo-trace` - Demo-Plan (`patch.json`) + Beschreibung
 - `src/BpPatch.UiaTest` - automatisierter GUI-Test (Anmeldung, Studio-Tab, Filter/Tabwechsel)
 - `scripts/build.ps1`, `scripts/decompile.ps1`, `scripts/run-demo.ps1`, `scripts/deploy-target.ps1`

@@ -275,6 +275,28 @@ das XML unveraendert - fuer Speichern, Autosave und Undo-Snapshots gleichermasse
 AutomateProcessCore als dritte gepatchte Assembly noetig; der Shadow-Mechanismus und die
 Binding-Redirects tragen das unveraendert (PRUEFUNG OK).
 
+## 2026-12-29 - Werkzeug-Umstellung: BpTools.exe statt PowerShell-Skripte
+Die Bedien-Skripte (`run-fixes`, `run-fix02`, `run-demo`, `run-uia-test`,
+`measure-filter-comparison`, `deploy-target`) wurden zu einem einzigen Werkzeug
+`BpTools.exe` (net48, keine zusaetzliche Abhaengigkeit) zusammengefasst - mit den
+Befehlen `deploy`, `run`, `uia-test` und `measure`. Grund: dieselbe Logik lag
+mehrfach in PowerShell, Fehler wurden beim Weiterreichen des Exit-Codes leicht
+verschluckt, und die Ausgabe des Launchers ging durch `NativeConsole.AttachConsole`
+verloren. Die Skripte bleiben als Kompatibilitaets-Wrapper erhalten, damit alte
+Anleitungen und gewohnte Aufrufe weiter funktionieren.
+
+Bewusst **PowerShell geblieben** sind: `build.ps1` (ruft das .NET SDK auf),
+`decompile.ps1` (ILSpy-CLI) und `run-in-interactive-session.ps1` (geplante Aufgabe
+in Session 1 - Agent-Infrastruktur, nicht Projektaufgabe).
+
+## 2026-12-29 - Deployment: die zentrale Config ist Pflichtbestandteil
+`deploy-target.ps1` hat `bp-patch.config.json` nicht mitkopiert. Damit waren die
+Feature-Flags auf dem Zielsystem nicht abschaltbar - die Deploy-Dateiiste ist jetzt
+fest im Code definiert, die Config wird immer kopiert, und `deploy` bricht mit
+Exit-Code 3 ab, wenn sie fehlt. Zusaetzlich faellt `run` auf das `patch.json`
+neben dem Launcher zurueck, wenn kein `patches/`-Ordner existiert: auf dem
+Zielsystem gibt es den nicht, dort liegt der aktive Plan flach neben dem Launcher.
+
 ## 2026-12-28 - Fix 06: Eingriff in ctlProcessViewer.Startup statt in die Prozessdaten
 Der Zoom liegt pro Seite im Prozess-XML (`subsheet/view/zoom`) und wird beim Laden wiederhergestellt.
 Statt die Persistenz zu entfernen (das wuerde das Prozess-XML und damit die Freigabeversion

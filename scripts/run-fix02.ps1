@@ -1,3 +1,7 @@
+# Startet Blue Prism nur mit Fix 02 (Filterwert im Arbeitsspeicher).
+#
+# Ersetzt durch: BpTools.exe run --plan fix-02
+# Diese Datei bleibt als Kompatibilitaets-Wrapper erhalten.
 param(
   [string]$BpDir = "C:\Program Files\Blue Prism Limited\Blue Prism Automate",
   [string]$PatchDir = (Join-Path (Split-Path -Parent $PSScriptRoot) "artifacts\patchdir"),
@@ -5,34 +9,10 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$root = Split-Path -Parent $PSScriptRoot
+$tools = Join-Path $PatchDir "BpTools.exe"
+if (-not (Test-Path $tools)) { throw "BpTools.exe fehlt: $tools (erst scripts\build.ps1 ausfuehren)" }
 
-$plan = Join-Path $root "patches\fix-02-studio-filter-memory\patch.json"
-$planTarget = Join-Path $PatchDir "patch.json"
-Copy-Item $plan $planTarget -Force
-
-$args = @(
-  "--bp-dir", "`"$BpDir`"",
-  "--patch-dir", "`"$PatchDir`"",
-  "--plan", "`"$planTarget`""
-)
+$args = @("run", "--bp-dir", $BpDir, "--patch-dir", $PatchDir, "--plan", "fix-02")
 if ($PrepareOnly) { $args += "--prepare-only" }
-
-Write-Host "=== Fix 02: Blue Prism ueber den Patch-Launcher starten ==="
-Write-Host "Plan    : $plan"
-Write-Host "PatchDir: $PatchDir"
-Write-Host ""
-$p = Start-Process -FilePath (Join-Path $PatchDir "BpLauncher.exe") -ArgumentList $args -PassThru -Wait
-Write-Host "Launcher ExitCode: $($p.ExitCode)"
-
-Write-Host ""
-Write-Host "=== Studio-Filter-Log (bp-patch.log) ==="
-$log = Join-Path $PatchDir "bp-patch.log"
-if (Test-Path $log) {
-  Select-String -Path $log -Pattern "StudioFilter" | Select-Object -Last 10 | ForEach-Object { $_.Line }
-  Write-Host ""
-  Write-Host "Erwartet nach dem Filtern im Studio: 'StudioFilter.Filtertext gemerkt: <Text>'"
-  Write-Host "und nach dem Verlassen/Wiedereinsteigen: 'StudioFilter.Filter wiederhergestellt: <Text>'"
-} else {
-  Write-Host "Kein Log gefunden: $log"
-}
+& $tools @args
+exit $LASTEXITCODE

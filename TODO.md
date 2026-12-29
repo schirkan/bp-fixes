@@ -93,7 +93,7 @@
       bei vielen Prozessen/Berechtigungen sichtbar (Zielsystem mit 200 Queues fehlt noch).
 - [ ] Messaufbau auf dem Zielsystem wiederholen (viele Prozesse/Berechtigungen)
 - [ ] Zielsystem(e) festlegen (BP-Version, Pfade, Benutzerrechte, Startweg)
-- [ ] Apply-/Restore-Skript fuer das Zielsystem (`scripts/deploy-target.ps1` ist vorbereitet)
+- [x] Apply-/Restore-Skript fuer das Zielsystem (`BpTools.exe deploy --target <dir>`)
 - [ ] Optional: Variante D (Out-of-Process-Extension via JavaScriptInvoker/DotNetGateway) als Alternative evaluieren
 - [ ] Feature-Flags der zentralen Config einmal im echten Lauf durchspielen (Fix 04/05 aus -> Originalverhalten)
 - [x] **Fix 08 umgesetzt**: Shift + Mausrad wechselt die Pages im Editor-Tabcontrol (`tcPages`),
@@ -108,3 +108,16 @@
 - [x] **Projektuebersicht (README.md)**: alle Fixes, Bedienung, Ordnerstruktur, Werkzeuge,
       Nachweis-Logzeilen und offene Punkte in einer Datei. `specs/README.md` und
       `patches/README.md` sind jetzt Indizes mit Verweisen.
+- [x] **Werkzeug-Umstellung auf `BpTools.exe`** (net48): Befehle `deploy`, `run`, `uia-test`, `measure`.
+      Die Skripte `run-fixes.ps1`, `run-fix02.ps1`, `run-demo.ps1`, `run-uia-test.ps1`,
+      `measure-filter-comparison.ps1` und `deploy-target.ps1` sind nur noch Wrapper.
+      `build.ps1`, `decompile.ps1` und `run-in-interactive-session.ps1` bleiben PowerShell
+      (Toolchain bzw. Session-1-Infrastruktur).
+- [x] **Deployment korrigiert**: `bp-patch.config.json` wird jetzt mitkopiert - ohne sie sind
+      die Feature-Flags auf dem Zielsystem nicht abschaltbar. `deploy` bricht mit Exit-Code 3 ab,
+      wenn die Config fehlt. `run` faellt auf das `patch.json` neben dem Launcher zurueck,
+      wenn kein `patches/`-Ordner existiert (Zielsystem).
+      Verifiziert: Deployment in einen leeren Zielordner, dort `run --prepare-only` ->
+      Shadow gebaut, `PRUEFUNG OK` fuer alle drei gepatchten Assemblies, Exit-Code 0.
+- [x] **Demo-Modus verifiziert**: `BpTools.exe run --plan demo` -> `DEMO | IsUnicode=False |
+      GEPATCHT | loc=...shadow...Internationalisation.dll`.

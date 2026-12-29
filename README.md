@@ -157,11 +157,12 @@ projects/bp-fixes/
 ├─ scripts/
 │  ├─ build.ps1                   baut alle Projekte, legt den Deployment-Ordner an
 │  ├─ decompile.ps1               ILSpy-Dekompilierung
-│  ├─ run-fixes.ps1               Start mit allen Fixes
-│  ├─ run-uia-test.ps1            GUI-Test (Anmeldung, Studio-Tab, Fix 08)
+│  ├─ run-fixes.ps1               Wrapper -> BpTools.exe run
+│  ├─ run-uia-test.ps1            Wrapper -> BpTools.exe uia-test
 │  ├─ run-in-interactive-session.ps1  GUI-Test in Session 1 starten
-│  ├─ measure-filter-comparison.ps1   Filterlauf: optimiert vs. Original
-│  └─ deploy-target.ps1           Ausrollung auf ein Zielsystem
+│  ├─ measure-filter-comparison.ps1   Wrapper -> BpTools.exe measure
+│  ├─ deploy-target.ps1           Wrapper -> BpTools.exe deploy
+│  └─ run-fix02.ps1, run-demo.ps1     Wrapper -> BpTools.exe run
 ├─ specs/                         Analyse und Umsetzung je Fix
 ├─ src/
 │  ├─ BpPatch.Runtime/            Patch-Engine (dnlib) + Hooks + Config
@@ -170,11 +171,13 @@ projects/bp-fixes/
 │  ├─ BpPatch.UiaTest/            automatisierter GUI-Test (UI Automation)
 │  ├─ BpPatch.Inspect/            statische IL-Verifikation
 │  ├─ BpPatch.Demo/               Nachweis-Harness
+│  ├─ BpTools/                    Hauptwerkzeug (deploy/run/uia-test/measure)
 │  └─ decompiled/                 ILSpy-Output (git-ignored)
 └─ artifacts/patchdir/            Deployment-Ordner (git-ignored)
    ├─ BpLauncher.exe + .config    Start von Blue Prism
    ├─ BpPatch.Runtime.dll         die Hook-Assembly (wird zur Laufzeit geladen)
    ├─ BpPatch.*.exe               Test- und Inspektionswerkzeuge
+   ├─ BpTools.exe                 Hauptwerkzeug (deploy/run/uia-test/measure)
    ├─ patch.json                  aktiver Patch-Plan
    ├─ bp-patch.config.json        zentrale Config (Feature-Flags)
    ├─ patched/                    die gepatchten Assemblies
@@ -196,6 +199,47 @@ projects/bp-fixes/
 | `BpPatch.Inspect.exe` | statischer Nachweis: IL + Hook-Referenzen der gepatchten Methoden |
 | `BpPatch.UiaTest.exe` | GUI-Test (Anmeldung, Studio-Tab, Shift-Mausrad) |
 | `BpPatch.Demo.exe` | Nachweis-Harness fuer den Patch-Mechanismus |
+| `BpTools.exe` | **Hauptwerkzeug**: deploy / run / uia-test / measure |
+
+### BpTools.exe
+
+`BpTools.exe` (net48, ohne weitere Abhaengigkeit) ersetzt die früheren
+PowerShell-Skripte `run-fixes.ps1`, `run-fix02.ps1`, `run-demo.ps1`,
+`run-uia-test.ps1`, `measure-filter-comparison.ps1` und `deploy-target.ps1`.
+Die Skripte bleiben als Kompatibilitaets-Wrapper erhalten und rufen nur noch
+`BpTools.exe` auf.
+
+| Befehl | Zweck |
+|--------|-------|
+| `BpTools.exe deploy --target <dir> [--bp-dir <dir>] [--patch-dir <dir>]` | Deployment-Ordner auf ein Zielsystem kopieren |
+| `BpTools.exe run [--plan combined\|fix-02\|demo] [--bp-dir <dir>] [--patch-dir <dir>] [--prepare-only]` | Blue Prism ueber den Launcher starten bzw. nur vorbereiten |
+| `BpTools.exe uia-test [--filter <text>] [--log <datei>] [--timeout <sek>] [--baseline] [--editor-only]` | GUI-Test (Anmeldung, Studio-Tab, Filter, Editor) |
+| `BpTools.exe measure [--filter <text>]` | Vergleichsmessung Filterlauf optimiert vs. Original |
+
+Beispiele:
+
+```powershell
+artifacts\patchdir\BpTools.exe deploy --target C:\BP-Patches
+artifacts\patchdir\BpTools.exe run --prepare-only
+artifacts\patchdir\BpTools.exe uia-test --filter system --editor-only
+```
+
+**Wichtig beim Deployment:** `bp-patch.config.json` ist Pflichtbestandteil und wird
+mitkopiert - ohne sie lassen sich die Feature-Flags auf dem Zielsystem nicht
+abschalten. Fehlt sie, bricht `deploy` mit Exit-Code 3 ab.
+
+Das Deployment legt folgende Dateien ab:
+
+| Datei | Zweck |
+|-------|-------|
+| `BpLauncher.exe` | Startet Blue Prism ueber die Shadow-Anwendungsbasis |
+| `BpPatch.Runtime.dll` | die Hook-Assembly (wird zur Laufzeit geladen) |
+| `BpPatch.Demo.exe`, `BpPatch.Test.exe`, `BpPatch.UiaTest.exe` | Nachweis- und Testwerkzeuge |
+| `BpTools.exe` | Hauptwerkzeug (deploy/run/uia-test/measure) |
+| `dnlib.dll` | IL-Bibliothek der Patch-Engine |
+| `patch.json` | aktiver Patch-Plan |
+| `bp-patch.config.json` | zentrale Config mit den Feature-Flags |
+| `Start-BluePrism-gepatcht.cmd` | Startskript fuer das Zielsystem |
 
 Rauchtest:
 
@@ -212,13 +256,16 @@ eine geplante Aufgabe in der interaktiven Sitzung:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\run-in-interactive-session.ps1 `
-  -Script scripts\run-uia-test.ps1 -ScriptArgs '-EditorOnly' `
+  -Script artifacts\patchdir\BpTools.exe -ScriptArgs 'uia-test --editor-only' `
   -LogPath "<Projekt>\artifacts\patchdir\uia-test-detail.log" -TimeoutSec 900
 ```
 
-`scripts/run-uia-test.ps1` kennt die Parameter `-Filter <text>` (Standard `system`),
-`-EditorOnly` (nur der Editor-Test) und `-Baseline` (Filterlauf ueber den Originalpfad fuer
-den Vorher/Nachher-Vergleich).
+`run-in-interactive-session.ps1` startet eine `.exe` direkt (ohne ExecutionPolicy-Bypass)
+und ein `.ps1` ueber `powershell.exe`.
+
+`BpTools.exe uia-test` kennt die Parameter `--filter <text>` (Standard `system`),
+`--editor-only` (nur der Editor-Test) und `--baseline` (Filterlauf ueber den Originalpfad
+fuer den Vorher/Nachher-Vergleich).
 
 ---
 
@@ -250,8 +297,8 @@ der Beleg, dass das Prozess-XML unveraendert bleibt.
 - **Messaufbau** auf einem Zielsystem mit vielen Prozessen, Gruppen und Berechtigungen
   (hier nur 7-14 Knoten, daher kein messbarer Unterschied).
 - **Zielsystem** festlegen: Blue-Prism-Version, Installationspfad, Benutzerrechte, Startweg.
-- **Deployment** auf ein Zielsystem ohne Schreibrecht auf `Program Files` (`scripts/deploy-target.ps1`
-  ist vorbereitet).
+- **Deployment** auf ein Zielsystem ohne Schreibrecht auf `Program Files` ist umgesetzt
+  (`BpTools.exe deploy --target <dir>`, die zentrale Config wird mitkopiert).
 - **Fix 03 Stufe 2**: Queue-Baum- und Rechte-Cache - braucht einen anderen Mechanismus als den
   Hook, weil der Originalrumpf obfuskierte Ressourcen-IDs nutzt.
 
