@@ -14,15 +14,11 @@ Feature-Flag: `fix08ShiftWheelTabSwitch` (Standard: an)
 
 ## 2. Analyse: die Belegung in Blue Prism 7.5.1
 
-```csharp
-// ctlProcessViewer.OnMouseWheel (Z. 4649)
-if ((Control.ModifierKeys & Keys.Control) != 0)      // Strg  -> Zoom
-    ZoomIn() / ZoomOut()
-else if ((Control.ModifierKeys & Keys.Shift) != 0)    // Shift -> Kamera horizontal
-    mProcess.SetCameraX(...)
-else                                                  // ohne -> Kamera vertikal
-    mProcess.SetCameraY(...)
-```
+Die Mausrad-Behandlung des Viewers unterscheidet drei Faelle:
+
+- **Strg** - Zoom hinein bzw. hinaus
+- **Shift** - Kamera horizontal bewegen
+- **ohne Taste** - Kamera vertikal bewegen
 
 Strg + Mausrad war also **nicht** unbelegt - es war der Zoom. Die Anforderung
 "Zoom unveraendert" bedeutet deshalb: der Zoom bleibt auf Strg, der Seitenwechsel
@@ -54,14 +50,10 @@ Hook `ShortcutHooks.EnableShiftWheelTabSwitch(object form)` in `AutomateUI.frmAp
 
 ### Seitenwechsel im Editor
 
-```csharp
-var viewer = GetMember(editor, "mProcessViewer");   // ctlProcessViewer
-var tabs  = GetMember(viewer, "tcPages") as TabControl;
-var page  = tabs.TabPages[next];
-Guid guid = Guid.TryParse(page.Name) ? parsed : Guid.Empty;
-InvokeSelectTabByGuid(viewer, guid);               // private Methode des Viewers
-InvokeSetActiveSubSheet(process, guid);            // aktive Seite im Prozess
-```
+Der Editor wird ueber Reflection angesprochen: aus dem Editorfenster das Viewer-Objekt,
+daraus das Seiten-Tabcontrol. Die gewuenschte Seite wird ueber ihre GUID identifiziert
+(der Seitenname ist die GUID) und ueber die private Tab-Auswahl des Viewers gesetzt;
+zusaetzlich wird die aktive Seite im Prozessmodell gesetzt.
 
 `SelectTabByGuid` loest `tcPages_SelectedIndexChanged` aus - damit laeuft die
 Original-Logik des Viewers: aktive Seite im Prozess setzen, Startparameter aktivieren,

@@ -17,26 +17,27 @@ Refresh-Pfad dieser Aenderung liegt im Studio.
 
 ## 2. Der Codepfad
 
-```
-ox(frmProcess a)            // Abonnement (Z. 819-826)
-    a.Saved      += pc;      // ProcessEventArgs
-    a.FormClosed += pd;      // FormClosedEventArgs
+Der Studio-View (`ctlDevelopView`) abonniert beim Start die Ereignisse des Editorfensters
+(`frmProcess`):
 
-pd(object a, FormClosedEventArgs b)          // Z. 960-988
-    -> Lock-Status des Process-Knotens aktualisieren
-       (gtGroups.GetNodeFor(pid)?.Tag is ProcessBackedGroupMember -> UpdateLockStatus())
-    -> (wenn nicht disposed) pb()
+- **Saved** (Prozess gespeichert) - fuehrt zum Reload
+- **FormClosed** (Editor geschlossen) - fuehrt zum Reload
 
-pb()                                         // Z. 933-946  <-- der Reload
-    selectedMember = gtGroups.SelectedMember;
-    pa();                                      // Z. 915-931: Baum leeren + neu materialisieren
-                                                //   (qa/qb: Prozess- und Objektbaum)
-    gtGroups.ClearGroupCache();
-    Auswahl wiederherstellen
-    ls.RefreshView();                          // IRefreshable -> Studio-Ansicht des Hauptfensters
+Der Reload-Pfad (entsprechend `pb()` im Original) arbeitet in drei Schritten:
 
-pc(object a, ProcessEventArgs b)              // Z. 948-958: "Saved"-Ereignis -> pb()
-```
+1. Die aktuelle Auswahl im Gruppenbaum merken
+2. Baum leeren und neu materialisieren (Prozess- und Objektbaum), danach den
+   Gruppen-Cache leeren und die Auswahl wiederherstellen
+3. Die Studio-Ansicht des Hauptfensters aktualisieren (Aufruf der Refresh-Schnittstelle)
+
+Der Schliessen-Handler aktualisiert vorher noch den Lock-Status des Process-Knotens
+(der Knoten-Status wird aus dem Prozessmodell neu bestimmt) und ruft den Reload nur
+dann auf, wenn die Ansicht noch nicht disposed ist.
+
+Der Reload wird **ausschliesslich** ueber die beiden Ereignisse ausgeloest (es gibt
+keine weiteren Aufrufer im File). Damit ist der "FormClosed"-Zweig der richtige
+Eingriffspunkt: nur der Pfad "Schliessen" wird geaendert, der Pfad "Speichern"
+bleibt unveraendert.
 
 `pb()` wird **ausschliesslich** aus `pc` (Speichern) und `pd` (Schliessen)
 gerufen (belegt: keine weiteren Aufrufer im File). Damit ist `pd` der richtige

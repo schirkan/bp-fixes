@@ -29,14 +29,9 @@ Die Y-Werte 44 und 74 zeigen: **zwei Zeilen sind von Haus aus beabsichtigt**
 
 Nach `InitializeComponent()` laeuft im Konstruktor `EnforceToolbarOrder()`:
 
-```
-toolstripStandard.Location = new Point(0, toolstripStandard.Location.Y);
-toolstripFont.Location     = new Point(toolstripStandard.Width, toolstripFont.Location.Y);
-toolstripDebug.Location    = new Point(0, toolstripDebug.Location.Y);
-toolstripSearch.Location   = new Point(toolstripDebug.Width, toolstripSearch.Location.Y);
-```
-
-Es werden also nur die X-Werte gesetzt, die Y-Werte bleiben aus dem Designer.
+Der Konstruktor setzt ausschliesslich die **X**-Werte der vier Toolbars: Standard auf 0,
+Font direkt an den Standard, Debug wieder auf 0, Search an den Debug. Die **Y**-Werte
+bleiben unveraendert aus dem Designer.
 Ergebnis: Standard und Font in Zeile 1 nebeneinander, Debug und Search in
 Zeile 2 nebeneinander, jeweils linksbuendig. Das ist eine deterministische
 Startanordnung.
@@ -65,12 +60,8 @@ Tabelle `BPAToolPosition` in der Blue-Prism-Datenbank:
 | `Visible`   | bit             | Sichtbarkeit                       |
 
 Lesen (`clsServer.GetToolStripPositions`):
-```sql
-select p.name, p.position, p.x, p.y, p.visible
-from BPAToolPosition p
-where p.userid = @userid and p.mode = @mode
-order by p.y, p.x
-```
+Die Abfrage liest Name, Position, X, Y und Visible aus `BPAToolPosition` fuer den
+aktuellen Benutzer und den aktuellen Modus, sortiert nach Y und X.
 Schreiben (`clsServer.SetToolStripPositions`): pro Toolbar ein
 `delete` + `insert` in einer Transaktion.
 
@@ -83,19 +74,15 @@ Bool-Prefs liegen in `BPAPref` (Name/ID) + `BPAIntegerPref` (Wert).
 Beide Namen sind in dieser Installation **nicht** in `BPAPref` vorhanden, also
 greifen die Defaults aus dem Code:
 
-```csharp
-// UpdateToolStripPositioning()
-bool pref = app.gSv.GetPref("studio.tools.lock-positions", defaultValue: true);
-bool pref2 = app.gSv.GetPref("studio.tools.save-positions", defaultValue: false);
-if (!pref2) { return; }   // <- kein Restore ohne die Option
-```
+Die Restore-Logik liest beide Prefs ueber den Preference-Dienst: `lock-positions`
+(Standard `true`) und `save-positions` (Standard `false`). Ist das zweite Pref nicht
+gesetzt, bricht die Methode sofort ab - **ohne die Option wird nichts wiederhergestellt**.
 
 und
 
-```csharp
-// SaveToolStripPositions()
-if (DesignMode || !mProcessViewer.ModeIsEditable() || !mnuToolsSavePositions.Checked) { return; }
-```
+Beim Speichern bricht die Methode ab, wenn die Anwendung im Design-Modus laeuft, wenn der
+Viewer nicht im Editiermodus ist oder wenn der Menuepunkt "Positionen speichern" nicht
+gesetzt ist.
 
 **Damit ist der Auslieferungszustand: Positionen werden weder gespeichert noch
 wiederhergestellt** - und zugleich sind die Toolbars ueber `GripStyle.Hidden`
@@ -115,10 +102,9 @@ also nie eine Position gespeichert.
 ### B1 - Sichtbarkeit wird dauerhaft persistiert (erklaert "ausgeblendet")
 Der gespeicherte `visible`-Wert wird beim Restore unveraendert uebernommen:
 
-```csharp
-value2.Visible = item4.Visible && !mHiddenToolStrips.Contains(value2);
-((ToolStripMenuItem)value2.Tag).Checked = value2.Visible;
-```
+Die Sichtbarkeit einer Toolbar wird beim Restore aus zwei Quellen gebildet: dem
+gespeicherten Sichtbarkeitszustand und der Liste der im aktuellen Modus ausgeblendeten
+Toolbars. Der Haken-Zustand des zugehoerigen Menuepunkts wird daraus abgeleitet.
 
 Wer im Tools-Menue einmal eine Toolbar abwaehlt (oder "Hide all" nutzt), hat sie
 danach dauerhaft weg - auch in folgenden Sitzungen. Der Menue-Haken wird
@@ -150,13 +136,8 @@ mehr - der ToolStripPanel-Layoutalgorithmus rechnet daraus Zeilen und Spalten.
 Das ist die wahrscheinlichste Ursache fuer "voellig durcheinander".
 
 ### B6 - `clsUIElementPosition.Visible` - Setter ist defekt (latent)
-```csharp
-public bool Visible
-{
-    get { return mVisible; }
-    set { mVisible = true; }   // ignoriert den zugewiesenen Wert
-}
-```
+Der Sichtbarkeits-Setter dieser Klasse setzt das Feld intern immer auf "sichtbar" - der
+zugewiesene Wert wird ignoriert.
 Der Konstruktor setzt das Feld direkt, deshalb greift der Fehler im
 Analyze-Pfad nicht. Er ist aber eine Falle fuer jeden, der die Klasse
 verwendet.
@@ -255,9 +236,7 @@ aufgesplittert erscheinen als im Designer.
 ### 7.3 Nur vier Toolbars werden ueberhaupt persistiert
 `mToolStrips` wird mit genau vier Eintraegen aufgebaut:
 
-```csharp
-ToolStrip[] array = new ToolStrip[4] { toolstripStandard, toolstripFont, toolstripDebug, toolstripSearch };
-```
+Die Liste umfasst genau vier Eintraege: Standard, Font, Debug und Suche.
 
 Die senkrechte Toolbox `toolstripTools` (29 Buttons, Left-Panel) ist **nicht**
 darin. Folge:
@@ -274,12 +253,9 @@ mit `Dock = Right` im ContentPanel, das einen WPF-`SkillsToolbar` ueber einen
 `ElementHost` beherbergt. Ihre Sichtbarkeit haengt an
 `SkillToolbarVisiblityToolStripMenuItem`:
 
-```csharp
-// Laufzeit, beim Laden des Prozesses:
-SkillToolbarVisiblityToolStripMenuItem.Checked = skillModel.HasSkills;
-// CheckedChanged-Handler:
-SkillsToolbarPanel.Visible = SkillToolbarVisiblityToolStripMenuItem.Checked;
-```
+Beim Laden des Prozesses wird der Haken-Zustand des Menuepunkts aus dem Skill-Modell
+gesetzt (hat der Prozess Skills oder nicht); der Handler schaltet die Skills-Leiste
+sichtbar.
 
 Das heisst: die Skills-Leiste erscheint bzw. verschwindet **je nach Prozess**
 (hat der Prozess Skills oder nicht), und eine manuelle Umschaltung wird beim
@@ -333,13 +309,8 @@ Umsetzungsdatum: 25.12.2026
 
 `frmProcess.OnShown`:
 
-```csharp
-protected override void OnShown(EventArgs e)
-{
-    base.OnShown(e);
-    UpdateToolStripPositioning();   // <- Restore der gespeicherten Positionen (falls aktiv)
-}
-```
+Der Editor ruft in `OnShown` nach `base.OnShown` die Methode auf, die die gespeicherten
+Positionen wiederherstellt (sofern die Option aktiv ist).
 
 Der Hook laeuft per `injectHook` **nach** `UpdateToolStripPositioning()`
 (Position `aftercall`). Damit gewinnen die Vorgaben aus der Config gegenueber
