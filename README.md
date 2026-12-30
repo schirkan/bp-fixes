@@ -162,7 +162,6 @@ projects/bp-fixes/
 │  ├─ run-in-interactive-session.ps1  GUI-Test in Session 1 starten
 │  ├─ measure-filter-comparison.ps1   Wrapper -> BpTools.exe measure
 │  ├─ deploy-target.ps1           Wrapper -> BpTools.exe deploy
-│  ├─ run-fix02.ps1              Wrapper -> BpTools.exe run (nur Fix 02 per Config)
 │  └─ run-demo.ps1               Wrapper -> BpTools.exe demo
 ├─ specs/                         Analyse und Umsetzung je Fix
 ├─ src/
@@ -205,7 +204,7 @@ projects/bp-fixes/
 ### BpTools.exe
 
 `BpTools.exe` (net48, ohne weitere Abhaengigkeit) ersetzt die früheren
-PowerShell-Skripte `run-fixes.ps1`, `run-fix02.ps1`, `run-demo.ps1`,
+PowerShell-Skripte `run-fixes.ps1`, `run-demo.ps1`,
 `run-uia-test.ps1`, `measure-filter-comparison.ps1` und `deploy-target.ps1`.
 Die Skripte bleiben als Kompatibilitaets-Wrapper erhalten und rufen nur noch
 `BpTools.exe` auf.
@@ -236,6 +235,43 @@ artifacts\patchdir\BpTools.exe uia-test --filter system --editor-only
 **Wichtig beim Deployment:** `bp-patch.config.json` ist Pflichtbestandteil und wird
 mitkopiert - ohne sie lassen sich die Feature-Flags auf dem Zielsystem nicht
 abschalten. Fehlt sie, bricht `deploy` mit Exit-Code 3 ab.
+
+### Einen Fix einzeln testen
+
+Es gibt nur einen Patch-Plan (`combined`). Welche Fixes greifen, entscheidet die zentrale
+Config ueber die Feature-Flags - sie wirken schon **beim Patchen**: eine Regel mit
+ausgeschaltetem Flag wird gar nicht erst angewendet, die Stelle im Code bleibt unveraendert.
+
+Um z.B. nur Fix 02 zu testen, in `artifacts\patchdir\bp-patch.config.json` alle Flags
+ausser `fix02StudioFilterMemory` auf `false` setzen und `BpTools.exe run` starten.
+
+Wichtig: **nicht angegebene Flags sind aktiv** - es muessen also alle acht Flags
+explizit gesetzt werden:
+
+```json
+{
+  "features": {
+    "fix01StudioFilterPerformance": false,
+    "fix02StudioFilterMemory": true,
+    "fix03ControlRoomRenderPerformance": false,
+    "fix04EditorToolbarLayout": false,
+    "fix05NoStudioRefreshOnEditorClose": false,
+    "fix06ResetZoomOnLoad": false,
+    "fix07GlobalZoom": false,
+    "fix08ShiftWheelTabSwitch": false
+  }
+}
+```
+
+Die Originalconfig nicht veraendern zu wollen? Dann eine Kopie anlegen und per
+Umgebungsvariable `BP_PATCH_CONFIG` uebergeben - sie hat Vorrang vor der Datei neben dem
+Launcher (Patcher und Runtime lesen dieselbe Datei):
+
+```powershell
+$env:BP_PATCH_CONFIG = 'C:\BP-Patches\nur-fix-02.json'
+artifacts\patchdir\BpTools.exe run
+```
+
 
 Das Deployment legt folgende Dateien ab:
 

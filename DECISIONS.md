@@ -286,12 +286,14 @@ Testvorlage unter `patches/single/`.
 Der Nachweis-Harness ist kein Fix, sondern patcht eine andere Assembly - er bekommt deshalb
 den eigenen Befehl `BpTools.exe demo` (vorher `--plan demo`).
 Damit einzelne Fixes trotzdem isoliert startbar bleiben, bekommt `BP_PATCH_CONFIG` im
-Launcher Vorrang vor der Config neben dem Launcher: `scripts/run-fix02.ps1` legt eine
-Config mit nur `fix02StudioFilterMemory` an und setzt die Umgebungsvariable
-(nachgewiesen: 6 statt 22 angewendete Regeln).
+Launcher Vorrang vor der Config neben dem Launcher (nachgewiesen: 6 statt 22 angewendete
+Regeln mit einer Config, in der nur `fix02StudioFilterMemory` aktiv ist).
+Das Sonder-Skript dafuer (`run-fix02.ps1`) ist entfallen - es war nur Komfort. Die
+Bedienung steht jetzt im README-Abschnitt "Einen Fix einzeln testen": Config-Datei neben dem
+Launcher anpassen oder eine Kopie per `BP_PATCH_CONFIG` uebergeben.
 
 ## 2026-12-29 - Werkzeug-Umstellung: BpTools.exe statt PowerShell-Skripte
-Die Bedien-Skripte (`run-fixes`, `run-fix02`, `run-demo`, `run-uia-test`,
+Die Bedien-Skripte (`run-fixes`, `run-demo`, `run-uia-test`,
 `measure-filter-comparison`, `deploy-target`) wurden zu einem einzigen Werkzeug
 `BpTools.exe` (net48, keine zusaetzliche Abhaengigkeit) zusammengefasst - mit den
 Befehlen `deploy`, `run`, `uia-test` und `measure`. Grund: dieselbe Logik lag

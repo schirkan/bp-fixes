@@ -70,9 +70,9 @@ eigenen Launcher bzw. eine Shadow-Anwendungsbasis.
 - **Doku**: `README.md` ist die Projektuebersicht (Schnellstart, alle Fixes, Ordnerstruktur,
   Werkzeuge, Logzeilen, offene Punkte). `specs/README.md` und `patches/README.md` sind Indizes.
 - **Hauptwerkzeug `BpTools.exe`** (net48, `src/BpTools`): ersetzt die PowerShell-Skripte
-  `run-fixes.ps1`, `run-fix02.ps1`, `run-demo.ps1`, `run-uia-test.ps1`,
+  `run-fixes.ps1`, `run-demo.ps1`, `run-uia-test.ps1`,
   `measure-filter-comparison.ps1` und `deploy-target.ps1` (die Skripte bleiben als
-  Kompatibilitaets-Wrapper). Befehle: `deploy`, `run`, `uia-test`, `measure`.
+  Kompatibilitaets-Wrapper). Befehle: `deploy`, `run`, `demo`, `uia-test`, `measure`.
   `build.ps1`, `decompile.ps1` und `run-in-interactive-session.ps1` bleiben PowerShell.
 - **Deployment korrigiert**: `bp-patch.config.json` wird mitkopiert (ohne sie sind die
   Feature-Flags auf dem Zielsystem nicht abschaltbar). `deploy` bricht mit Exit-Code 3 ab,
@@ -122,8 +122,9 @@ eigenen Launcher bzw. eine Shadow-Anwendungsbasis.
 - `src/BpPatch.UiaTest` - automatisierter GUI-Test (Anmeldung, Studio-Tab, Filter/Tabwechsel)
 - `scripts/build.ps1`, `scripts/decompile.ps1`, `scripts/run-demo.ps1`, `scripts/deploy-target.ps1`
 - `scripts/run-uia-test.ps1`, `scripts/run-in-interactive-session.ps1` - GUI-Test in der interaktiven Sitzung
-- `scripts/run-fix02.ps1` - Start des Studios mit Fix-02-Patch (GUI-Test durch Martin)
-- `scripts/run-fixes.ps1` - Start des Studios mit beiden Fixes (GUI-/Performance-Test durch Martin)
+- `scripts/run-fixes.ps1` - Start des Studios mit allen Fixes (GUI-/Performance-Test durch Martin)
+  (einen Fix einzeln zu testen geht ueber die Feature-Flags in der zentralen Config,
+  siehe README-Abschnitt "Einen Fix einzeln testen")
 
 ## Konventionen
 - Patch = Plan (`patch.json`) + Quellcode/IL-Transformation + Apply-/Restore-Pfad

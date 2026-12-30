@@ -115,9 +115,11 @@
 - [x] **Projektuebersicht (README.md)**: alle Fixes, Bedienung, Ordnerstruktur, Werkzeuge,
       Nachweis-Logzeilen und offene Punkte in einer Datei. `specs/README.md` und
       `patches/README.md` sind jetzt Indizes mit Verweisen.
-- [x] **Werkzeug-Umstellung auf `BpTools.exe`** (net48): Befehle `deploy`, `run`, `uia-test`, `measure`.
-      Die Skripte `run-fixes.ps1`, `run-fix02.ps1`, `run-demo.ps1`, `run-uia-test.ps1`,
-      `measure-filter-comparison.ps1` und `deploy-target.ps1` sind nur noch Wrapper.
+- [x] **Werkzeug-Umstellung auf `BpTools.exe`** (net48): Befehle `deploy`, `run`, `demo`,
+      `uia-test`, `measure`. Die Skripte `run-fixes.ps1`, `run-demo.ps1`, `run-uia-test.ps1`,
+      `measure-filter-comparison.ps1` und `deploy-target.ps1` sind nur noch Wrapper;
+      `run-fix02.ps1` ist entfallen (ein Fix einzeln testen geht ueber die Feature-Flags in
+      der zentralen Config, siehe README).
       `build.ps1`, `decompile.ps1` und `run-in-interactive-session.ps1` bleiben PowerShell
       (Toolchain bzw. Session-1-Infrastruktur).
 - [x] **Deployment korrigiert**: `bp-patch.config.json` wird jetzt mitkopiert - ohne sie sind
