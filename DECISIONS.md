@@ -333,6 +333,34 @@ Exit-Code 3 ab, wenn sie fehlt. Zusaetzlich faellt `run` auf das `patch.json`
 neben dem Launcher zurueck, wenn kein `patches/`-Ordner existiert: auf dem
 Zielsystem gibt es den nicht, dort liegt der aktive Plan flach neben dem Launcher.
 
+## 2026-12-30 - Netzlaufwerk: lokales Arbeitsverzeichnis statt Laden aus der Freigabe
+Am Zielsystem liegt das Patch-Verzeichnis auf einem Netzlaufwerk. .NET Framework blockiert
+das Laden von Assemblies aus Remote-Quellen - je nach Konstellation schon beim Probing
+ueber das App-Basis-Verzeichnis (`Assembly ... wurde nicht gefunden`), spaeter bei
+`Assembly.LoadFrom` (`Es wurde versucht, eine Assembly von einer Netzwerkadresse zu laden`).
+Statt den Nutzer zu zwingen, das Deployment lokal zu kopieren, erkennt der Launcher das
+Netzlaufwerk (`PathUtil.IsRemotePath`) und legt lokal unter
+`%LOCALAPPDATA%\BpPatch\work-<BP-Version>` ein Arbeitsverzeichnis an: die Runtime und
+`dnlib` werden dorthin kopiert, die Shadow-Anwendungsbasis und die gepatchten Assemblies
+entstehen dort. Das Patch-Verzeichnis darf read-only sein; die Logs bleiben dort.
+Zusaetzlich laedt ein `AssemblyResolve`-Handler im Launcher die eigene Runtime lokal nach,
+weil der Launcher sonst nicht einmal starten kann, wenn er selbst auf der Freigabe liegt.
+
+## 2026-12-30 - Versionspruefung: kein stiller Start ohne Fixes
+Die Regeln des Patch-Plans nennen obfuskierte Methodennamen, die sich je Blue-Prism-Version
+unterscheiden. Auf einer anderen Version (7.4.1 statt 7.5.1) trifft keine oder nur eine
+Teilmenge der Regeln - Blue Prism wuerde zwar starten, aber ohne jeden Fix. Das ist der
+schlimmste Fall, weil es wie ein Fehler im Patch aussieht. Deshalb:
+1. Der Plan traegt `bpVersion`; der Launcher vergleicht sie mit der Version der
+   Zielinstallation und warnt bei Abweichung.
+2. Die Patch-Engine zaehlt je Regel, ob der Hook-Aufruf wirklich im erzeugten IL landet
+   (nicht nach der Logzeile, sondern nach dem IL).
+3. Greift keine einzige Regel, bricht der Start mit Exit-Code 4 und einer klaren Meldung ab.
+   Abschaltbar ueber `startup.abortOnNoPatch = false`.
+Fuer mehrere Versionen sieht die Regelformatierung `methodNames` (alternativen Methodennamen)
+vor - der erste existierende Name gewinnt. Damit ist die Anpassung an 7.4.1 eine reine
+Datenaenderung im Plan.
+
 ## 2026-12-28 - Fix 06: Eingriff in ctlProcessViewer.Startup statt in die Prozessdaten
 Der Zoom liegt pro Seite im Prozess-XML (`subsheet/view/zoom`) und wird beim Laden wiederhergestellt.
 Statt die Persistenz zu entfernen (das wuerde das Prozess-XML und damit die Freigabeversion

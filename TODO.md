@@ -17,6 +17,12 @@
       `--prepare-only` im Launcher fuer Patch ohne App-Start
 
 ## Offen
+- [ ] **Blue Prism 7.4.1 auf dem Zielsystem**: der Patch-Plan ist gegen 7.5.1 gebaut (obfuskierte
+      Methodennamen). Benoetigt werden die 7.4.1-Assemblies `AutomateUI.dll`, `AutomateControls.dll`
+      und `AutomateProcessCore.dll` der Zielinstallation, um die alternativen Methodennamen je
+      Regel (`methodNames`) zu ergaenzen.
+- [ ] **Netzlaufwerk als Deployment-Ort**: umgesetzt und verifiziert (lokales Arbeitsverzeichnis
+      `%LOCALAPPDATA%\BpPatch\work-<BP-Version>`), inkl. echtem Start ueber einen UNC-Pfad.
 - [x] **Fix 04 Analyse**: Toolbar-Anordnung im Prozess-/Objekt-Editor - Initialanordnung
       (Designer + `EnforceToolbarOrder`), Persistenzschicht vorhanden (Tabelle `BPAToolPosition`,
       Prefs `studio.tools.save-positions`/`lock-positions`) aber per Default AUS, dazu sechs

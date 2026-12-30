@@ -1,4 +1,5 @@
 {
+  "bpVersion": "7.5.1",
   "rules": [
     {
       "targetAssembly": "AutomateUI",

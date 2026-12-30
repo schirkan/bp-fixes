@@ -34,13 +34,25 @@ namespace BpPatch.Runtime
         /// <summary>Alle Regeln des Plans ohne Filterung.</summary>
         public static List<PatchRule> LoadAll(string planPath)
         {
-            if (!File.Exists(planPath)) return new List<PatchRule>();
+            var plan = LoadPlan(planPath);
+            return plan.Rules ?? new List<PatchRule>();
+        }
+
+        /// <summary>
+        /// Laedt den Plan komplett (Regeln + Versionsangabe). Die Versionsangabe
+        /// ("bpVersion") wird vom Launcher gegen die Zielinstallation geprueft.
+        /// </summary>
+        public static PatchPlan LoadPlan(string planPath)
+        {
+            if (!File.Exists(planPath)) return new PatchPlan { Rules = new List<PatchRule>() };
             var json = File.ReadAllText(planPath, Encoding.UTF8);
             var ser = new DataContractJsonSerializer(typeof(PatchPlan));
             using (var ms = new MemoryStream(Encoding.UTF8.GetBytes(json)))
             {
                 var plan = (PatchPlan)ser.ReadObject(ms);
-                return plan == null || plan.Rules == null ? new List<PatchRule>() : plan.Rules;
+                if (plan == null) return new PatchPlan { Rules = new List<PatchRule>() };
+                if (plan.Rules == null) plan.Rules = new List<PatchRule>();
+                return plan;
             }
         }
     }

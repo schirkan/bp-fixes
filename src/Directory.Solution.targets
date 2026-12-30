@@ -54,6 +54,15 @@
           DestinationFiles="$(BpPatchConfigTarget)"
           Condition="Exists('$(BpPatchConfigTemplate)') And !Exists('$(BpPatchConfigTarget)')" />
 
+    <!--
+      Patch-Plan (combined) ins Deployment legen - er liegt im Repo, nicht im
+      Build-Output. Die Versionsangabe ("bpVersion") ist wichtig: der Launcher
+      vergleicht sie mit der Blue-Prism-Version der Zielinstallation.
+    -->
+    <Copy SourceFiles="$(BpPatchRepoRoot)\patches\combined\patch.json"
+          DestinationFiles="$(BpPatchOutputDir)\patch.json"
+          Condition="Exists('$(BpPatchRepoRoot)\patches\combined\patch.json')" />
+
     <Message Importance="high" Text="Deployment-Ordner: $(BpPatchOutputDir)" />
     <Message Importance="high" Text="Gesammelte Binaries: @(BpPatchBuiltBinary->'%(Filename)%(Extension)', ' ')" />
     <Message Importance="high" Text="Config: $(BpPatchConfigTarget)" />

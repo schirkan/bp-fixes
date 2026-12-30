@@ -17,6 +17,15 @@ namespace BpPatch.Runtime
     {
         public static byte[] Apply(byte[] assemblyBytes, IList<PatchRule> rules, Action<string> log, string newAssemblyName = null)
         {
+            return Apply(assemblyBytes, rules, log, null, newAssemblyName);
+        }
+
+        /// <summary>
+        /// Wendet die Regeln an und zaehlt dabei angewendete und uebersprungene Regeln
+        /// (stats). stats darf null sein.
+        /// </summary>
+        public static byte[] Apply(byte[] assemblyBytes, IList<PatchRule> rules, Action<string> log, PatchStats stats, string newAssemblyName = null)
+        {
             if (rules == null || rules.Count == 0) return assemblyBytes;
             log?.Invoke("PatchEngine: " + rules.Count + " Regel(n)");
             using (var inStream = new MemoryStream(assemblyBytes))
@@ -29,14 +38,40 @@ namespace BpPatch.Runtime
                     if (type == null)
                     {
                         log?.Invoke("PatchEngine: Typ nicht gefunden " + rule.TypeName);
+                        stats?.MarkSkipped("Typ nicht gefunden: " + rule.TypeName);
                         continue;
                     }
-                    var methods = type.Methods.Where(m => m.Name == rule.MethodName).ToList();
+                    // Der Methodenname ist in den Blue-Prism-Assemblies obfuskiert und
+                    // kann sich von Version zu Version unterscheiden. Deshalb darf eine
+                    // Regel alternative Namen mitbringen ("methodNames") - der erste
+                    // passende gewinnt. Das erlaubt einen Plan fuer mehrere
+                    // Blue-Prism-Versionen, ohne die Regeln zu duplizieren.
+                    var candidateNames = new List<string>();
+                    if (!string.IsNullOrEmpty(rule.MethodName)) candidateNames.Add(rule.MethodName);
+                    if (rule.MethodNames != null)
+                    {
+                        foreach (var alt in rule.MethodNames)
+                        {
+                            if (string.IsNullOrEmpty(alt)) continue;
+                            if (!candidateNames.Contains(alt)) candidateNames.Add(alt);
+                        }
+                    }
+                    var methods = candidateNames
+                        .Select(n => new { Name = n, Methods = type.Methods.Where(m => m.Name == n).ToList() })
+                        .Where(x => x.Methods.Count > 0)
+                        .SelectMany(x => x.Methods)
+                        .ToList();
                     if (methods.Count == 0)
                     {
-                        log?.Invoke("PatchEngine: Methode nicht gefunden " + rule.TypeName + "." + rule.MethodName);
+                        log?.Invoke("PatchEngine: Methode nicht gefunden " + rule.TypeName + "." + string.Join("/", candidateNames));
+                        stats?.MarkSkipped("Methode nicht gefunden: " + rule.TypeName + "." + string.Join("/", candidateNames));
                         continue;
                     }
+                    // Gezählt wird je Regel, nicht je Methode: eine Regel kann auf
+                    // mehrere Überladungen treffen. Sie gilt als angewendet, wenn
+                    // mindestens eine Überladung gepatcht wurde.
+                    int appliedForRule = 0;
+                    string lastFailure = null;
                     foreach (var method in methods)
                     {
                         try
@@ -49,12 +84,22 @@ namespace BpPatch.Runtime
                                 InjectHook(module, method, rule, log);
                             else
                                 Trace(module, method, rule, log);
+
+                            // Erfolg nicht am Log, sondern am erzeugten IL prüfen: die
+                            // Hook-Methode muss jetzt im Rumpf aufgerufen werden. So
+                            // zählt auch ein Regelteil als "übersprungen", der an
+                            // einer Signatur- oder Handler-Prüfung gescheitert ist.
+                            if (MethodInvokesHook(method, rule)) appliedForRule++;
+                            else lastFailure = "Regel nicht wirksam: " + rule.TypeName + "." + method.Name;
                         }
                         catch (Exception ex)
                         {
                             log?.Invoke("PatchEngine: Fehler bei " + rule.TypeName + "." + rule.MethodName + ": " + ex.Message);
+                            lastFailure = "Fehler bei " + rule.TypeName + "." + rule.MethodName + ": " + ex.Message;
                         }
                     }
+                    if (appliedForRule > 0) stats?.MarkApplied();
+                    else stats?.MarkSkipped(lastFailure ?? ("Methode nicht gefunden: " + rule.TypeName + "." + string.Join("/", candidateNames)));
                 }
                 if (!string.IsNullOrEmpty(newAssemblyName))
                 {
@@ -68,6 +113,47 @@ namespace BpPatch.Runtime
                 module.Write(outStream);
                 return outStream.ToArray();
             }
+        }
+
+        /// <summary>
+        /// Prueft, ob die Methode im erzeugten IL die Hook-Methode aufruft.
+        /// Nach einem erfolgreichen Patch muss genau das der Fall sein - so laesst sich
+        /// anhand des IL (nicht anhand einer Logzeile) entscheiden, ob eine Regel
+        /// wirklich gewirkt hat.
+        /// </summary>
+        private static bool MethodInvokesHook(MethodDef method, PatchRule rule)
+        {
+            if (method == null || method.Body == null) return false;
+            if (string.Equals(rule.Action, "trace", StringComparison.OrdinalIgnoreCase))
+                return BodyCallsMethod(method, "TraceMethodCall", "Hooks");
+            return BodyCallsMethod(method, rule.HookMethod, SimpleTypeName(rule.HookType));
+        }
+
+        /// <summary>Der einfache Typname (ohne Namespace) einer vollstaendigen Typangabe.</summary>
+        private static string SimpleTypeName(string fullName)
+        {
+            if (string.IsNullOrEmpty(fullName)) return null;
+            int dot = fullName.LastIndexOf('.');
+            return dot >= 0 ? fullName.Substring(dot + 1) : fullName;
+        }
+
+        /// <summary>Sucht im Rumpf einen Aufruf der genannten Methode (optional mit Typangabe).</summary>
+        private static bool BodyCallsMethod(MethodDef method, string methodName, string declaringTypeSimpleName)
+        {
+            if (string.IsNullOrEmpty(methodName)) return false;
+            foreach (var ins in method.Body.Instructions)
+            {
+                var im = ins.Operand as IMethod;
+                if (im == null) continue;
+                if (!string.Equals(im.Name, methodName, StringComparison.Ordinal)) continue;
+                if (!string.IsNullOrEmpty(declaringTypeSimpleName))
+                {
+                    var dt = im.DeclaringType != null ? im.DeclaringType.Name : null;
+                    if (!string.Equals(dt, declaringTypeSimpleName, StringComparison.Ordinal)) continue;
+                }
+                return true;
+            }
+            return false;
         }
 
         private static void Trace(ModuleDefMD module, MethodDef method, PatchRule rule, Action<string> log)

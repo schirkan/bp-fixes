@@ -9,6 +9,12 @@ namespace BpPatch.Runtime
         [DataMember(Name = "targetAssembly")] public string TargetAssembly { get; set; }
         [DataMember(Name = "typeName")] public string TypeName { get; set; }
         [DataMember(Name = "methodName")] public string MethodName { get; set; }
+        /// <summary>
+        /// Alternative Methodennamen fuer andere Blue-Prism-Versionen. Die Namen der
+        /// Blue-Prism-Assemblies sind obfuskiert und unterscheiden sich je Version
+        /// (z. B. 7.4.1 vs. 7.5.1). Der erste existierende Name gewinnt.
+        /// </summary>
+        [DataMember(Name = "methodNames", EmitDefaultValue = false)] public List<string> MethodNames { get; set; }
         /// <summary>"trace" (Methodenaufruf loggen), "replaceBody" (Methodenrumpf durch Hook ersetzen)
         /// oder "injectHook" (Hook-Aufruf in die Methode einfuegen).</summary>
         [DataMember(Name = "action")] public string Action { get; set; }
@@ -34,5 +40,11 @@ namespace BpPatch.Runtime
     public class PatchPlan
     {
         [DataMember(Name = "rules")] public List<PatchRule> Rules { get; set; }
+        /// <summary>
+        /// Blue-Prism-Version, gegen die dieser Plan gebaut wurde (z. B. "7.5.1").
+        /// Der Launcher vergleicht sie mit der Version der Zielinstallation und
+        /// warnt deutlich, wenn sie abweicht.
+        /// </summary>
+        [DataMember(Name = "bpVersion", EmitDefaultValue = false)] public string BpVersion { get; set; }
     }
 }

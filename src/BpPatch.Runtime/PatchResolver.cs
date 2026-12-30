@@ -35,8 +35,11 @@ namespace BpPatch.Runtime
             _bpDir = bpDir;
             _rules = rules ?? new List<PatchRule>();
             _logPath = logPath;
-            if (!string.IsNullOrEmpty(patchDir)) _probeDirs.Add(patchDir);
+            // Reihenfolge der Probe-Verzeichnisse: der Shadow (lokal, enthaelt die
+            // gepatchten Assemblies) zuerst, dann das Patch-Verzeichnis, dann die
+            // Blue-Prism-Installation.
             if (!string.IsNullOrEmpty(shadowDir)) _probeDirs.Add(shadowDir);
+            if (!string.IsNullOrEmpty(patchDir)) _probeDirs.Add(patchDir);
             _probeDirs.Add(bpDir);
         }
 
@@ -105,6 +108,17 @@ namespace BpPatch.Runtime
                     }
                     catch (Exception ex) { Log("Resolver: Identitaet von " + candidate + " unlesbar: " + ex.Message); continue; }
                     Log("Resolver: " + name + " aus " + candidate);
+                    if (PathUtil.IsRemotePath(candidate))
+                    {
+                        // Auf einem Netzlaufwerk ist Assembly.LoadFrom blockiert
+                        // ("Es wurde versucht, eine Assembly von einer Netzwerkadresse
+                        // zu laden"). Deshalb ueber Bytes laden - das ist von einem
+                        // Netzpfad aus erlaubt.
+                        var remoteBytes = File.ReadAllBytes(candidate);
+                        var loaded = Assembly.Load(remoteBytes);
+                        Log("Resolver: " + name + " von Netzlaufwerk ueber Bytes geladen");
+                        return loaded;
+                    }
                     return Assembly.LoadFrom(candidate);
                 }
             }

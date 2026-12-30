@@ -31,7 +31,30 @@ namespace BpPatch.Runtime
         [DataMember(Name = "editorShortcuts", EmitDefaultValue = false)]
         public EditorShortcutConfig EditorShortcuts { get; set; }
 
+        [DataMember(Name = "startup", EmitDefaultValue = false)]
+        public StartupConfig Startup { get; set; }
+
         /// <summary>Freitext fuer Kommentare in der Config-Datei (wird nicht ausgewertet).</summary>
+        [DataMember(Name = "_comment", EmitDefaultValue = false)]
+        public string Comment { get; set; }
+    }
+
+    /// <summary>
+    /// Verhalten beim Start. "abortOnNoPatch" (Standard: true) bricht den Start ab,
+    /// wenn keine einzige Patch-Regel auf die installierte Blue-Prism-Version passt -
+    /// sonst startet Blue Prism zwar, aber ohne jeden Fix. "expectedBpVersion"
+    /// kann die erwartete Version ueberschreiben, wenn der Patch-Plan keine
+    /// Versionsangabe enthaelt.
+    /// </summary>
+    [DataContract]
+    public class StartupConfig
+    {
+        [DataMember(Name = "abortOnNoPatch", EmitDefaultValue = false)]
+        public bool? AbortOnNoPatch { get; set; }
+
+        [DataMember(Name = "expectedBpVersion", EmitDefaultValue = false)]
+        public string ExpectedBpVersion { get; set; }
+
         [DataMember(Name = "_comment", EmitDefaultValue = false)]
         public string Comment { get; set; }
     }
@@ -266,6 +289,25 @@ namespace BpPatch.Runtime
                 Log("Config FEHLERHAFT (" + path + "): " + ex.Message + " - es gelten die Defaults");
                 return new BpPatchConfigData();
             }
+        }
+
+        /// <summary>
+        /// Soll der Start abgebrochen werden, wenn keine Patch-Regel greift?
+        /// Standard: true (kein stiller Start ohne Fixes).
+        /// </summary>
+        public static bool GetStartupAbortOnNoPatch()
+        {
+            var startup = Current.Startup;
+            if (startup == null || !startup.AbortOnNoPatch.HasValue) return true;
+            return startup.AbortOnNoPatch.Value;
+        }
+
+        /// <summary>Erwartete Blue-Prism-Version aus der Config (null = keine Angabe).</summary>
+        public static string GetStartupExpectedBpVersion()
+        {
+            var startup = Current.Startup;
+            if (startup == null || string.IsNullOrEmpty(startup.ExpectedBpVersion)) return null;
+            return startup.ExpectedBpVersion.Trim();
         }
 
         /// <summary>Ist das Feature aktiv? Nicht angegebene Flags sind aktiv.</summary>

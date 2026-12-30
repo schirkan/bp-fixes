@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using BpPatch.Runtime;
 
@@ -33,6 +35,13 @@ namespace BpLauncher
         {
             try { File.AppendAllText(Path.Combine(Path.GetTempPath(), "bplauncher-trace.log"), DateTime.Now.ToString("HH:mm:ss.fff") + " | Main betreten" + Environment.NewLine); } catch { }
             try { NativeConsole.AttachConsole(-1); } catch { }
+            // Liegt der Launcher selbst auf einem Netzlaufwerk, kann die CLR seine
+            // eigene Abhaengigkeit (BpPatch.Runtime, dnlib) nicht ueber das
+            // App-Basis-Verzeichnis laden - .NET blockiert Assemblies aus
+            // Remote-Quellen. Der Handler laedt sie deshalb lokal nach.
+            // Wichtig: der Handler darf selbst keine BpPatch.Runtime-Typen
+            // verwenden, sonst entsteht ein Zirkelbezug.
+            AppDomain.CurrentDomain.AssemblyResolve += ResolveLocalAssembly;
             try
             {
                 return RunCore(args);
@@ -82,6 +91,20 @@ namespace BpLauncher
                 return 3;
             }
 
+            // Liegt das Patch-Verzeichnis auf einem Netzlaufwerk, blockiert .NET das
+            // Laden der Assemblies von dort ("Es wurde versucht, eine Assembly von
+            // einer Netzwerkadresse zu laden"). Deshalb liegen Runtime und
+            // Shadow-Anwendungsbasis in diesem Fall lokal.
+            var workDir = patchDir;
+            if (PathUtil.IsRemotePath(patchDir))
+            {
+                var localWork = BuildLocalWorkDir(patchDir, bpDir, Log);
+                if (localWork != null) workDir = localWork;
+            }
+            var runtimeAssemblyLocal = Path.Combine(workDir, "BpPatch.Runtime.dll");
+            if (!File.Exists(runtimeAssemblyLocal)) runtimeAssemblyLocal = runtimeAssembly;
+            var shadowDir = Path.Combine(workDir, "shadow");
+
             // Die zentrale Config liegt neben dem Launcher (bzw. im Patch-Verzeichnis) und
             // steuert die Feature-Flags aller Fixes. Die Umgebungsvariable sorgt dafuer,
             // dass auch die Hooks in der AppDomain dieselbe Datei lesen.
@@ -105,10 +128,49 @@ namespace BpLauncher
             var rules = PatchPlanLoader.Load(plan);
             Console.WriteLine("Regeln aus " + plan + ": " + rules.Count);
 
+            // Versionsabgleich: der Patch-Plan nennt die Blue-Prism-Version, gegen die
+            // er gebaut wurde. Passt sie nicht zur Zielinstallation, sind die Regeln
+            // sehr wahrscheinlich wirkungslos (die obfuskierten Methodennamen
+            // unterscheiden sich je Version).
+            var planVersion = PatchPlanLoader.LoadPlan(plan).BpVersion;
+            var expectedVersion = BpPatchConfig.GetStartupExpectedBpVersion() ?? planVersion;
+            var detectedVersion = DetectBpVersion(bpDir);
+            Log("Launcher: Blue-Prism-Version der Zielinstallation: " + (detectedVersion ?? "unbekannt")
+                + (string.IsNullOrEmpty(expectedVersion) ? "" : " (Patch-Plan: " + expectedVersion + ")"));
+            if (!string.IsNullOrEmpty(expectedVersion) && !string.IsNullOrEmpty(detectedVersion)
+                && !VersionsMatch(expectedVersion, detectedVersion))
+            {
+                var msg = "ACHTUNG: Die Zielinstallation hat Blue Prism " + detectedVersion
+                    + ", der Patch-Plan wurde gegen " + expectedVersion + " gebaut."
+                    + " Die Fixes greifen moeglicherweise nicht.";
+                Log("Launcher: " + msg);
+                Console.Error.WriteLine(msg);
+            }
+
             Log("Launcher: Patch-Vorbereitung startet");
-            var artifacts = PatchPreparer.Prepare(bpDir, patchDir, rules, m => Console.WriteLine("[BP-PATCH] " + m));
+            var stats = new PatchStats();
+            // Liegt das Patch-Verzeichnis auf einem Netzlaufwerk, werden die gepatchten
+            // Assemblies lokal geschrieben - die Freigabe muss dann nicht beschreibbar sein.
+            var patchOutputDir = workDir;
+            var artifacts = PatchPreparer.Prepare(bpDir, patchDir, rules, m => Console.WriteLine("[BP-PATCH] " + m), stats, patchOutputDir);
             Log("Launcher: Patch-Vorbereitung fertig (" + artifacts.Count + ")");
-            var shadowDir = Path.Combine(patchDir, "shadow");
+            Log("Launcher: Regeln angewendet=" + stats.Applied + " uebersprungen=" + stats.Skipped);
+            Console.WriteLine("[BP-PATCH] Regeln angewendet: " + stats.Applied + ", uebersprungen: " + stats.Skipped);
+            foreach (var detail in stats.SkippedDetails) Console.WriteLine("[BP-PATCH]   uebersprungen: " + detail);
+
+            // Keine einzige passende Regel heisst: Blue Prism wuerde ohne jeden Fix
+            // starten. Das ist schlimmer als ein klarer Abbruch mit Erklaerung.
+            if (stats.Applied == 0 && stats.Skipped > 0 && BpPatchConfig.GetStartupAbortOnNoPatch())
+            {
+                var msg = "Keine einzige Patch-Regel passt zu dieser Blue-Prism-Installation (gefunden: "
+                    + (detectedVersion ?? "unbekannt") + "). Der Start wird abgebrochen - sonst laeuft Blue Prism ohne jeden Fix."
+                    + (string.IsNullOrEmpty(expectedVersion) ? "" : " Der Patch-Plan ist fuer Version " + expectedVersion + " gebaut.")
+                    + " In bp-patch.config.json kann \"startup.abortOnNoPatch\" auf false gesetzt werden.";
+                Log("Launcher: " + msg);
+                Console.Error.WriteLine(msg);
+                return 4;
+            }
+
             var patchedMap = new System.Collections.Generic.Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var a in artifacts) patchedMap[a.OriginalName + ".dll"] = a.FilePath;
             ShadowBuilder.Prepare(bpDir, shadowDir, patchedMap, m => Console.WriteLine("[BP-PATCH] " + m));
@@ -137,14 +199,14 @@ namespace BpLauncher
 
             if (prepareOnly)
             {
-                Console.WriteLine("Prepare-only: gepatchte Assemblies liegen unter " + Path.Combine(patchDir, "patched"));
+                Console.WriteLine("Prepare-only: gepatchte Assemblies liegen unter " + Path.Combine(patchOutputDir, "patched"));
                 Log("Launcher: prepare-only, kein Start der Blue-Prism-Anwendung");
                 return 0;
             }
 
             var domainConfig = Path.Combine(shadowDir, entry + ".config");
             if (!File.Exists(domainConfig))
-                domainConfig = PatchPreparer.BuildConfig(Path.Combine(bpDir, entry + ".config"), artifacts, Path.Combine(patchDir, "BpLauncher.config"));
+                domainConfig = PatchPreparer.BuildConfig(Path.Combine(bpDir, entry + ".config"), artifacts, Path.Combine(patchOutputDir, "BpLauncher.config"));
 
             var setup = new AppDomainSetup
             {
@@ -156,7 +218,7 @@ namespace BpLauncher
             Console.WriteLine("Apartment des Launcher-Threads: " + System.Threading.Thread.CurrentThread.GetApartmentState());
             var domain = AppDomain.CreateDomain("BpPatched", null, setup);
             Log("Launcher: AppDomain erstellt");
-            var bootstrapper = (Bootstrapper)domain.CreateInstanceFromAndUnwrap(runtimeAssembly, typeof(Bootstrapper).FullName);
+            var bootstrapper = (Bootstrapper)domain.CreateInstanceFromAndUnwrap(runtimeAssemblyLocal, typeof(Bootstrapper).FullName);
             Log("Launcher: Bootstrapper geladen");
             bootstrapper.Run(bpDir, patchDir, plan, logPath, entry, rest.ToArray(), shadowDir);
             return 0;
@@ -190,6 +252,108 @@ namespace BpLauncher
             }
             catch { }
             return null;
+        }
+
+        /// <summary>
+        /// Laedt die eigene Runtime und dnlib lokal nach, wenn der Launcher auf einem
+        /// Netzlaufwerk liegt. .NET Framework blockiert das Laden von Assemblies aus
+        /// Remote-Quellen ("Es wurde versucht, eine Assembly von einer Netzwerkadresse
+        /// zu laden") - beim Probing ueber das App-Basis-Verzeichnis genauso wie bei
+        /// Assembly.LoadFrom.
+        /// </summary>
+        private static Assembly ResolveLocalAssembly(object sender, ResolveEventArgs args)
+        {
+            string simple;
+            try { simple = new AssemblyName(args.Name).Name; } catch { return null; }
+            if (simple != "BpPatch.Runtime" && simple != "dnlib") return null;
+            try
+            {
+                var src = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, simple + ".dll");
+                if (!File.Exists(src)) return null;
+                var localDir = Path.Combine(Path.GetTempPath(), "BpPatchLocal");
+                Directory.CreateDirectory(localDir);
+                var local = Path.Combine(localDir, simple + ".dll");
+                File.Copy(src, local, true);
+                var assembly = Assembly.Load(File.ReadAllBytes(local));
+                Log("Launcher: " + simple + " vom Netzwerkpfad lokal nachgeladen (" + local + ")");
+                return assembly;
+            }
+            catch (Exception ex)
+            {
+                Log("Launcher: " + simple + " lokal nicht ladbar: " + ex.Message);
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Legt ein lokales Arbeitsverzeichnis an und kopiert die Runtime dorthin.
+        /// Wird nur benoetigt, wenn das Patch-Verzeichnis auf einem Netzlaufwerk liegt:
+        /// .NET Framework blockiert dort das Laden von Assemblies (LoadFrom).
+        /// </summary>
+        private static string BuildLocalWorkDir(string patchDir, string bpDir, Action<string> log)
+        {
+            try
+            {
+                var version = DetectBpVersion(bpDir);
+                var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BpPatch");
+                var work = Path.Combine(root, "work" + (string.IsNullOrEmpty(version) ? "" : "-" + version.Replace('.', '_')));
+                Directory.CreateDirectory(work);
+                foreach (var helper in new[] { "BpPatch.Runtime.dll", "dnlib.dll" })
+                {
+                    var src = Path.Combine(patchDir, helper);
+                    if (!File.Exists(src)) continue;
+                    var dst = Path.Combine(work, helper);
+                    if (PathUtil.CopyFile(src, dst, log)) log("Launcher: " + helper + " lokal kopiert nach " + dst);
+                }
+                log("Launcher: Patch-Verzeichnis liegt auf einem Netzlaufwerk - Runtime und Shadow werden lokal unter " + work + " abgelegt");
+                return work;
+            }
+            catch (Exception ex)
+            {
+                log("Launcher: lokales Arbeitsverzeichnis nicht anlegbar: " + ex.Message);
+                return null;
+            }
+        }
+
+        /// <summary>Die Dateiversion der Blue-Prism-Installation (z. B. "7.5.1.18099").</summary>
+        private static string DetectBpVersion(string bpDir)
+        {
+            if (string.IsNullOrEmpty(bpDir)) return null;
+            foreach (var name in new[] { "Automate.exe", "AutomateUI.dll" })
+            {
+                try
+                {
+                    var file = Path.Combine(bpDir, name);
+                    if (!File.Exists(file)) continue;
+                    var v = FileVersionInfo.GetVersionInfo(file).FileVersion;
+                    if (!string.IsNullOrEmpty(v)) return v;
+                }
+                catch { }
+            }
+            return null;
+        }
+
+        /// <summary>Vergleicht "7.5.1" mit "7.5.1.18099" - Build-Nummer zaehlt nicht.</summary>
+        private static bool VersionsMatch(string expected, string detected)
+        {
+            var e = NormalizeVersion(expected);
+            var d = NormalizeVersion(detected);
+            if (e == null || d == null) return true;
+            return e == d;
+        }
+
+        private static string NormalizeVersion(string version)
+        {
+            if (string.IsNullOrEmpty(version)) return null;
+            var parts = version.Split('.');
+            var keep = new List<string>();
+            for (int i = 0; i < parts.Length && keep.Count < 3; i++)
+            {
+                int number;
+                if (!int.TryParse(parts[i], out number)) break;
+                keep.Add(number.ToString());
+            }
+            return keep.Count > 0 ? string.Join(".", keep) : null;
         }
 
         /// <summary>

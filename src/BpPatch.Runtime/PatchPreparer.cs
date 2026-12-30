@@ -15,9 +15,23 @@ namespace BpPatch.Runtime
     {
         public static List<PatchArtifact> Prepare(string bpDir, string patchDir, List<PatchRule> rules, Action<string> log)
         {
+            return Prepare(bpDir, patchDir, rules, log, null, null);
+        }
+
+        /// <summary>
+        /// Erzeugt die gepatchten Kopien. stats (optional) zaehlt, wie viele Regeln
+        /// wirklich angewendet wurden - damit der Launcher einen Versions-Fehlschlag
+        /// erkennt, statt Blue Prism wirkungslos zu starten.
+        /// outputDir (optional) legt fest, wohin die gepatchten Dateien geschrieben
+        /// werden (Vorgabe: patchDir). Liegt das Patch-Verzeichnis auf einem
+        /// Netzlaufwerk, wird lokal geschrieben - dann muss die Freigabe nicht
+        /// beschreibbar sein.
+        /// </summary>
+        public static List<PatchArtifact> Prepare(string bpDir, string patchDir, List<PatchRule> rules, Action<string> log, PatchStats stats, string outputDir)
+        {
             var prepared = new List<PatchArtifact>();
             if (rules == null || rules.Count == 0) return prepared;
-            var targetDir = Path.Combine(patchDir, "patched");
+            var targetDir = Path.Combine(string.IsNullOrEmpty(outputDir) ? patchDir : outputDir, "patched");
             Directory.CreateDirectory(targetDir);
             foreach (var group in rules.Where(r => r.TargetAssembly != null).GroupBy(r => r.TargetAssembly))
             {
@@ -25,10 +39,13 @@ namespace BpPatch.Runtime
                 if (!File.Exists(original)) { log?.Invoke("Prepare: Original fehlt " + original); continue; }
                 var originalName = System.Reflection.AssemblyName.GetAssemblyName(original);
                 var bytes = File.ReadAllBytes(original);
-                var patched = PatchEngine.Apply(bytes, group.ToList(), m => log?.Invoke(m));
+                var groupStats = new PatchStats();
+                var patched = PatchEngine.Apply(bytes, group.ToList(), m => log?.Invoke(m), groupStats);
+                stats?.Merge(groupStats);
                 var outPath = Path.Combine(targetDir, group.Key + ".dll");
                 File.WriteAllBytes(outPath, patched);
-                log?.Invoke("Prepare: " + group.Key + " -> " + outPath + " (" + bytes.Length + " -> " + patched.Length + " Bytes)");
+                log?.Invoke("Prepare: " + group.Key + " -> " + outPath + " (" + bytes.Length + " -> " + patched.Length + " Bytes, "
+                    + groupStats.Applied + " Regel(n) angewendet, " + groupStats.Skipped + " uebersprungen)");
                 prepared.Add(new PatchArtifact
                 {
                     OriginalName = group.Key,

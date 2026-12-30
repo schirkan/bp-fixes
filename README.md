@@ -91,6 +91,26 @@ Abschnitte der Config:
 | `editorToolbars` | `skillsToolbarVisible`, `standardVisible`, `fontVisible`, `debugVisible`, `searchVisible`, `applyLayout`, `rows[]` | Skills-Leiste aus, uebrige an |
 | `editorZoom` | `percent`, `resetCamera`, `applyToAllPages` | 100 / false / true |
 | `editorShortcuts` | `shiftWheelSwitchesTabs`, `shiftWheelSwitchesEditorPages`, `altWheelCameraHorizontal` | alle `true` |
+| `startup` | `abortOnNoPatch`, `expectedBpVersion` | `true` / leer (Plan-Version) |
+
+
+### Netzlaufwerk und Blue-Prism-Version
+
+**Netzlaufwerk:** Liegt das Patch-Verzeichnis auf einem Netzlaufwerk (UNC oder
+gemapptes Laufwerk), blockiert .NET Framework das Laden von Assemblies aus
+Remote-Quellen - der Start bricht dann mit `Illegales Zeichen im Pfad` bzw.
+`Es wurde versucht, eine Assembly von einer Netzwerkadresse zu laden` ab. Der
+Launcher erkennt das und legt deshalb lokal unter
+`%LOCALAPPDATA%\BpPatch\work-<BP-Version>` ein Arbeitsverzeichnis an:
+Runtime, `dnlib` und die Shadow-Anwendungsbasis liegen dann lokal, das Patch-Verzeichnis
+selber darf read-only sein. Die Logs bleiben im Patch-Verzeichnis.
+
+**Versionspruefung:** Der Patch-Plan nennt in `bpVersion` die Blue-Prism-Version, gegen
+die er gebaut wurde. Der Launcher liest die Version der Zielinstallation und warnt
+deutlich, wenn sie abweicht (die obfuskierten Methodennamen unterscheiden sich je
+Version). Passt **keine einzige** Regel, bricht der Start mit Exit-Code 4 ab, statt
+Blue Prism ohne jeden Fix zu starten. Abschaltbar ueber
+`startup.abortOnNoPatch = false` in der zentralen Config.
 
 ---
 
@@ -396,6 +416,12 @@ der Beleg, dass das Prozess-XML unveraendert bleibt.
 - **Messaufbau** auf einem Zielsystem mit vielen Prozessen, Gruppen und Berechtigungen
   (hier nur 7-14 Knoten, daher kein messbarer Unterschied).
 - **Zielsystem** festlegen: Blue-Prism-Version, Installationspfad, Benutzerrechte, Startweg.
+- **Blue Prism 7.4.1**: der Patch-Plan ist gegen **7.5.1** gebaut (die Methodennamen in den
+  Blue-Prism-Assemblies sind obfuskiert und unterscheiden sich je Version). Fuer ein Zielsystem
+  mit 7.4.1 muessen die alternativen Methodennamen je Regel ergaenzt werden (`methodNames` im
+  Plan) - dafuer werden die 7.4.1-Assemblies (`AutomateUI.dll`, `AutomateControls.dll`,
+  `AutomateProcessCore.dll`) der Zielinstallation benoetigt. Bis dahin bricht der Launcher mit
+  Exit-Code 4 ab und nennt die erkannte Version, statt Blue Prism wirkungslos zu starten.
 - **Deployment** auf ein Zielsystem ohne Schreibrecht auf `Program Files` ist umgesetzt
   (`BpTools.exe deploy --target <dir>`, die zentrale Config wird mitkopiert).
 - **Fix 03 Stufe 2**: Queue-Baum- und Rechte-Cache - braucht einen anderen Mechanismus als den

@@ -53,6 +53,11 @@
     "resetCamera": false,
     "applyToAllPages": true
   },
+  "startup": {
+    "_comment": "Startverhalten. abortOnNoPatch=true (Standard) bricht ab, wenn keine einzige Patch-Regel zur installierten Blue-Prism-Version passt - dann wuerde Blue Prism ohne jeden Fix starten. expectedBpVersion ueberschreibt die Versionsangabe aus dem Patch-Plan.",
+    "abortOnNoPatch": true,
+    "expectedBpVersion": ""
+  },
   "editorShortcuts": {
     "_comment": "Fix 08: Shift+Mausrad wechselt die Pages im Editor-Tabcontrol bzw. die Tabs des Hauptfensters. Strg+Mausrad zoomt unveraendert, Alt+Mausrad bewegt die Kamera horizontal.",
     "shiftWheelSwitchesTabs": true,
