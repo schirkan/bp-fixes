@@ -15,6 +15,9 @@ Stand: 29.12.2026 | 8 Fixes | 22 Patchregeln | Blue Prism 7.5.1.18099, .NET Fram
 # 1. Bauen (Runtime, Tests, Launcher) und in artifacts\patchdir ablegen
 powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 
+# Alternative: direkt die Solution bauen (gleiches Ergebnis)
+dotnet build src\bp-fixes.sln -c Release
+
 # 2. Blue Prism gepatcht starten
 artifacts\patchdir\BpLauncher.exe --bp-dir "C:\Program Files\Blue Prism Limited\Blue Prism Automate" `
                                     --patch-dir "<Projekt>\artifacts\patchdir" `
@@ -155,7 +158,7 @@ projects/bp-fixes/
 │  ├─ single/fix-01…fix-08-*/     Einzelplaene je Fix (nur Referenz)
 │  └─ demo-trace/                 Nachweis-Harness
 ├─ scripts/
-│  ├─ build.ps1                   baut alle Projekte, legt den Deployment-Ordner an
+│  ├─ build.ps1                   baut die Solution, legt den Deployment-Ordner an
 │  ├─ decompile.ps1               ILSpy-Dekompilierung
 │  ├─ run-fixes.ps1               Wrapper -> BpTools.exe run
 │  ├─ run-uia-test.ps1            Wrapper -> BpTools.exe uia-test
@@ -171,6 +174,8 @@ projects/bp-fixes/
 │  ├─ BpPatch.UiaTest/            automatisierter GUI-Test (UI Automation)
 │  ├─ BpPatch.Inspect/            statische IL-Verifikation
 │  ├─ BpPatch.Demo/               Nachweis-Harness
+│  ├─ bp-fixes.sln                Solution aller 7 Projekte
+│  ├─ Directory.Solution.targets  Build-Schritte: sammelt die Binaries nach artifacts\patchdir
 │  ├─ BpTools/                    Hauptwerkzeug (deploy/run/uia-test/measure)
 │  └─ decompiled/                 ILSpy-Output (git-ignored)
 └─ artifacts/patchdir/            Deployment-Ordner (git-ignored)
