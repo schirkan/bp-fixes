@@ -94,16 +94,21 @@ Abschnitte der Config:
 | `startup` | `abortOnNoPatch`, `expectedBpVersion` | `true` / leer (Plan-Version) |
 
 
-### Netzlaufwerk und Blue-Prism-Version
+### Netzlaufwerk, Mark of the Web und Blue-Prism-Version
 
-**Netzlaufwerk:** Liegt das Patch-Verzeichnis auf einem Netzlaufwerk (UNC oder
-gemapptes Laufwerk), blockiert .NET Framework das Laden von Assemblies aus
-Remote-Quellen - der Start bricht dann mit `Illegales Zeichen im Pfad` bzw.
-`Es wurde versucht, eine Assembly von einer Netzwerkadresse zu laden` ab. Der
-Launcher erkennt das und legt deshalb lokal unter
-`%LOCALAPPDATA%\BpPatch\work-<BP-Version>` ein Arbeitsverzeichnis an:
-Runtime, `dnlib` und die Shadow-Anwendungsbasis liegen dann lokal, das Patch-Verzeichnis
-selber darf read-only sein. Die Logs bleiben im Patch-Verzeichnis.
+**Netzlaufwerk und "Mark of the Web":** .NET Framework verweigert das Laden
+einer Assembly, die als *Remote-Quelle* gilt. Das ist in zwei Faellen der Fall:
+
+1. Das Patch-Verzeichnis liegt auf einem Netzlaufwerk (UNC oder gemapptes Laufwerk).
+2. Die Dateien stammen aus einem ZIP und tragen die *Mark of the Web*
+   (`Zone.Identifier`) - dieses Merkmal wandert beim Kopieren mit und bleibt auch
+   an einer lokalen Kopie haften. Der Start bricht dann mit
+   `Es wurde versucht, eine Assembly von einer Netzwerkadresse zu laden` ab.
+
+Der Launcher behandelt beides: die Runtime wird **immer** lokal und ohne Markierung
+nach `%LOCALAPPDATA%\BpPatch\work-<BP-Version>` kopiert, die Shadow-Anwendungsbasis
+liegt bei einem Netzlaufwerk ebenfalls dort. Das Patch-Verzeichnis darf read-only
+sein; die Logs bleiben dort.
 
 **Versionspruefung:** Der Patch-Plan nennt in `bpVersion` die Blue-Prism-Version, gegen
 die er gebaut wurde. Der Launcher liest die Version der Zielinstallation und warnt

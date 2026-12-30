@@ -333,6 +333,25 @@ Exit-Code 3 ab, wenn sie fehlt. Zusaetzlich faellt `run` auf das `patch.json`
 neben dem Launcher zurueck, wenn kein `patches/`-Ordner existiert: auf dem
 Zielsystem gibt es den nicht, dort liegt der aktive Plan flach neben dem Launcher.
 
+## 2026-12-30 - Auch die "Mark of the Web" blockiert das Laden der Runtime
+Der Netzlaufwerk-Fix allein hat auf dem Zielsystem nicht gereicht: die Runtime
+wurde zwar lokal kopiert, .NET verweigerte das Laden trotzdem mit
+"Es wurde versucht, eine Assembly von einer Netzwerkadresse zu laden". Ursache ist
+nicht der Pfad, sondern der *alternale Datenstrom* `Zone.Identifier` (Mark of the
+Web): die Dateien stammen aus dem Release-ZIP, und `File.Copy` kopiert diesen
+Datenstrom mit. .NET behandelt jede so markierte Datei als Remote-Quelle - auch
+unter einem lokalen Pfad. Nachgewiesen in einem isolierten Test: dieselbe Datei
+mit `Zone.Identifier` laesst sich per `Assembly.LoadFrom` nicht laden, ohne
+den Datenstrom schon.
+Der Launcher entfernt die Markierung jetzt an jeder kopierten Datei
+(`PathUtil.Unblock`, `DeleteFile` auf den Stream `Zone.Identifier`) und haelt die
+Runtime **immer** lokal ohne Markierung bereit - unabhaengig davon, ob das
+Patch-Verzeichnis auf einem Netzlaufwerk liegt. Der Shadow bekommt dieselbe
+Behandlung fuer die dort abgelegten Hilfsdateien.
+Verifiziert mit einem Deployment, in dem jede Datei mit `Zone.Identifier`
+markiert war: vorher `FileLoadException` (0x80131515) beim Laden des Bootstrappers,
+danach `Bootstrapper geladen` und Start mit Titel-Suffix '(patched)'.
+
 ## 2026-12-30 - Netzlaufwerk: lokales Arbeitsverzeichnis statt Laden aus der Freigabe
 Am Zielsystem liegt das Patch-Verzeichnis auf einem Netzlaufwerk. .NET Framework blockiert
 das Laden von Assemblies aus Remote-Quellen - je nach Konstellation schon beim Probing

@@ -58,6 +58,9 @@ namespace BpPatch.Runtime
                     try
                     {
                         File.Copy(patchedSource, link, true);
+                        // Die "Mark of the Web" nicht mitkopieren - sonst verweigert
+                        // .NET spaeter das Laden dieser Datei.
+                        PathUtil.Unblock(link);
                         log?.Invoke("Shadow: gepatchte Assembly " + name + " (Quelle " + Path.GetFileName(patchedSource) + ")");
                     }
                     catch (Exception ex)

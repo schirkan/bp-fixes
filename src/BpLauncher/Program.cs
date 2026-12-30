@@ -91,19 +91,19 @@ namespace BpLauncher
                 return 3;
             }
 
-            // Liegt das Patch-Verzeichnis auf einem Netzlaufwerk, blockiert .NET das
-            // Laden der Assemblies von dort ("Es wurde versucht, eine Assembly von
-            // einer Netzwerkadresse zu laden"). Deshalb liegen Runtime und
-            // Shadow-Anwendungsbasis in diesem Fall lokal.
-            var workDir = patchDir;
-            if (PathUtil.IsRemotePath(patchDir))
-            {
-                var localWork = BuildLocalWorkDir(patchDir, bpDir, Log);
-                if (localWork != null) workDir = localWork;
-            }
+            // .NET verweigert das Laden einer Assembly, die als "Remote-Quelle" gilt.
+            // Das ist der Fall bei Dateien auf einem Netzlaufwerk UND bei Dateien mit
+            // "Mark of the Web" (Zone.Identifier) - letzteres entsteht, wenn das
+            // Deployment aus einem ZIP stammt, und wandert beim Kopieren mit.
+            // Deshalb liegt die Runtime immer lokal und ohne Markierung vor.
+            bool remotePatchDir = PathUtil.IsRemotePath(patchDir);
+            var workDir = BuildLocalWorkDir(patchDir, bpDir, remotePatchDir, Log);
+            if (string.IsNullOrEmpty(workDir)) workDir = patchDir;
             var runtimeAssemblyLocal = Path.Combine(workDir, "BpPatch.Runtime.dll");
             if (!File.Exists(runtimeAssemblyLocal)) runtimeAssemblyLocal = runtimeAssembly;
-            var shadowDir = Path.Combine(workDir, "shadow");
+            // Die Shadow-Anwendungsbasis ist die Basis der AppDomain - sie muss
+            // lokal sein, sonst schlaegt das Probing der Blue-Prism-Assemblies fehl.
+            var shadowDir = remotePatchDir ? Path.Combine(workDir, "shadow") : Path.Combine(patchDir, "shadow");
 
             // Die zentrale Config liegt neben dem Launcher (bzw. im Patch-Verzeichnis) und
             // steuert die Feature-Flags aller Fixes. Die Umgebungsvariable sorgt dafuer,
@@ -151,12 +151,28 @@ namespace BpLauncher
             var stats = new PatchStats();
             // Liegt das Patch-Verzeichnis auf einem Netzlaufwerk, werden die gepatchten
             // Assemblies lokal geschrieben - die Freigabe muss dann nicht beschreibbar sein.
-            var patchOutputDir = workDir;
+            var patchOutputDir = remotePatchDir ? workDir : patchDir;
             var artifacts = PatchPreparer.Prepare(bpDir, patchDir, rules, m => Console.WriteLine("[BP-PATCH] " + m), stats, patchOutputDir);
             Log("Launcher: Patch-Vorbereitung fertig (" + artifacts.Count + ")");
             Log("Launcher: Regeln angewendet=" + stats.Applied + " uebersprungen=" + stats.Skipped);
             Console.WriteLine("[BP-PATCH] Regeln angewendet: " + stats.Applied + ", uebersprungen: " + stats.Skipped);
-            foreach (var detail in stats.SkippedDetails) Console.WriteLine("[BP-PATCH]   uebersprungen: " + detail);
+            foreach (var detail in stats.SkippedDetails)
+            {
+                Console.WriteLine("[BP-PATCH]   uebersprungen: " + detail);
+                Log("Launcher: Regel uebersprungen: " + detail);
+            }
+            // Teilweise passende Regeln: die nicht passenden Fixes bleiben
+            // wirkungslos. Das muss sichtbar sein - nicht nur in der Konsole,
+            // sondern auch im Log (dort landet es auch ohne Konsolenfenster).
+            if (stats.Applied > 0 && stats.Skipped > 0)
+            {
+                var partial = "HINWEIS: " + stats.Applied + " von " + (stats.Applied + stats.Skipped)
+                    + " Patch-Regeln passen zu Blue Prism " + (detectedVersion ?? "unbekannt")
+                    + ". Die uebrigen " + stats.Skipped + " Fix(es) bleiben wirkungslos"
+                    + (string.IsNullOrEmpty(expectedVersion) ? "." : " (Plan-Version: " + expectedVersion + ").");
+                Log("Launcher: " + partial);
+                Console.Error.WriteLine(partial);
+            }
 
             // Keine einzige passende Regel heisst: Blue Prism wuerde ohne jeden Fix
             // starten. Das ist schlimmer als ein klarer Abbruch mit Erklaerung.
@@ -192,7 +208,15 @@ namespace BpLauncher
                 var src = Path.Combine(patchDir, helper);
                 if (File.Exists(src))
                 {
-                    try { File.Copy(src, Path.Combine(shadowDir, helper), true); Log("Launcher: Hilfsdatei in Shadow: " + helper); }
+                    try
+                    {
+                        var target = Path.Combine(shadowDir, helper);
+                        File.Copy(src, target, true);
+                        // Ohne das Entfernen der "Mark of the Web" verweigert .NET
+                        // spaeter das Laden dieser Datei aus dem Shadow.
+                        PathUtil.Unblock(target);
+                        Log("Launcher: Hilfsdatei in Shadow: " + helper);
+                    }
                     catch (Exception ex) { Log("Launcher: Hilfsdatei nicht kopierbar: " + helper + " (" + ex.Message + ")"); }
                 }
             }
@@ -287,10 +311,11 @@ namespace BpLauncher
 
         /// <summary>
         /// Legt ein lokales Arbeitsverzeichnis an und kopiert die Runtime dorthin.
-        /// Wird nur benoetigt, wenn das Patch-Verzeichnis auf einem Netzlaufwerk liegt:
-        /// .NET Framework blockiert dort das Laden von Assemblies (LoadFrom).
+        /// Das ist immer noetig: .NET Framework verweigert das Laden von Assemblies,
+        /// die als "Remote-Quelle" gelten - das sind Dateien auf einem Netzlaufwerk
+        /// und Dateien mit "Mark of the Web" (Zone.Identifier).
         /// </summary>
-        private static string BuildLocalWorkDir(string patchDir, string bpDir, Action<string> log)
+        private static string BuildLocalWorkDir(string patchDir, string bpDir, bool remotePatchDir, Action<string> log)
         {
             try
             {
@@ -303,9 +328,14 @@ namespace BpLauncher
                     var src = Path.Combine(patchDir, helper);
                     if (!File.Exists(src)) continue;
                     var dst = Path.Combine(work, helper);
+                    // CopyFile entfernt zugleich die "Mark of the Web" - ohne sie
+                    // verweigert .NET spaeter das Laden der Datei.
                     if (PathUtil.CopyFile(src, dst, log)) log("Launcher: " + helper + " lokal kopiert nach " + dst);
                 }
-                log("Launcher: Patch-Verzeichnis liegt auf einem Netzlaufwerk - Runtime und Shadow werden lokal unter " + work + " abgelegt");
+                if (remotePatchDir)
+                    log("Launcher: Patch-Verzeichnis liegt auf einem Netzlaufwerk - Runtime und Shadow werden lokal unter " + work + " abgelegt");
+                else
+                    log("Launcher: Runtime wird lokal ohne Markierung bereitgestellt: " + work);
                 return work;
             }
             catch (Exception ex)
