@@ -35,10 +35,10 @@ jobs:
 
     steps:
       - name: Quellcode holen
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: .NET SDK einrichten
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           # .slnx wird ab .NET SDK 9 gelesen; 10.x ist der aktuelle Stand.
           dotnet-version: '10.0.x'
@@ -90,7 +90,7 @@ jobs:
           "RELEASE_TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: ZIP als Workflow-Artifact hochladen
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: bp-fixes-${{ env.RELEASE_TAG }}
           path: artifacts/bp-fixes-${{ env.RELEASE_TAG }}.zip
