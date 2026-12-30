@@ -122,6 +122,9 @@ eigenen Launcher bzw. eine Shadow-Anwendungsbasis.
 - `patches/demo-trace` - Demo-Plan (`patch.json`) + Beschreibung; wird ueber `BpTools.exe demo` gestartet
 - `src/BpPatch.UiaTest` - automatisierter GUI-Test (Anmeldung, Studio-Tab, Filter/Tabwechsel)
 - `src/bp-fixes.slnx` + `src/Directory.Solution.targets` - Solution und Build-Schritte
+- `src/Directory.Build.props` - gemeinsame Projekteigenschaften (net48-Referenzassemblies fuer CI)
+- `.github/workflows/ci.yml` - Build + Logiktests bei jedem Push/PR
+- `.github/workflows/release.yml` - Release-ZIP bei Tag `v*` (Deployment-Ordner, keine BP-Originale)
 - `scripts/decompile.ps1`, `scripts/run-demo.ps1`, `scripts/deploy-target.ps1`
 - `scripts/run-uia-test.ps1`, `scripts/run-in-interactive-session.ps1` - GUI-Test in der interaktiven Sitzung
 - `scripts/run-fixes.ps1` - Start des Studios mit allen Fixes (GUI-/Performance-Test durch Martin)

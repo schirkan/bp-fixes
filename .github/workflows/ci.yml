@@ -1,0 +1,69 @@
+# CI: baut die Solution bei jedem Push und jedem Pull Request.
+#
+# Geprueft wird, ob die Solution ohne installiertes Blue Prism baut und ob die
+# Logiktests bestehen. Blue Prism wird dafuer nicht gebraucht.
+#
+# Das Release-ZIP entsteht nur beim Tag - siehe release.yml.
+name: CI
+
+on:
+  push:
+    branches:
+      - '**'
+    tags-ignore:
+      - 'v*'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build und Tests
+    runs-on: windows-latest
+
+    steps:
+      - name: Quellcode holen
+        uses: actions/checkout@v4
+
+      - name: .NET SDK einrichten
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Solution bauen
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet build src\bp-fixes.slnx -c Release
+          if ($LASTEXITCODE -ne 0) { throw "Build fehlgeschlagen (Exit $LASTEXITCODE)" }
+
+      - name: Logiktests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          artifacts\patchdir\BpPatch.Test.exe
+          if ($LASTEXITCODE -ne 0) { throw "Tests fehlgeschlagen (Exit $LASTEXITCODE)" }
+
+      - name: Deployment-Ordner pruefen
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Die 9 Dateien, die ein Zielsystem braucht.
+          $erwartet = @(
+            'BpLauncher.exe',
+            'BpPatch.Runtime.dll',
+            'BpPatch.Demo.exe',
+            'BpPatch.Test.exe',
+            'BpPatch.UiaTest.exe',
+            'BpTools.exe',
+            'dnlib.dll',
+            'bp-patch.config.json'
+          )
+          $fehlen = @()
+          foreach ($f in $erwartet) {
+            if (-not (Test-Path (Join-Path 'artifacts\patchdir' $f))) { $fehlen += $f }
+          }
+          if ($fehlen.Count -gt 0) { throw "Fehlende Dateien: $($fehlen -join ', ')" }
+          Write-Host "Deployment-Ordner vollstaendig ($($erwartet.Count) Dateien)"

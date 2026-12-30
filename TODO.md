@@ -124,6 +124,10 @@
       (Toolchain bzw. Session-1-Infrastruktur). Der Build laeuft ueber die Solution
       `src/bp-fixes.slnx` mit den Build-Schritten in `src/Directory.Solution.targets`;
       `scripts/build.ps1` ist entfallen.
+- [x] **CI/Release-Pipeline**: `.github/workflows/ci.yml` (Build + Logiktests bei Push/PR) und
+      `.github/workflows/release.yml` (Tag `v*` -> ZIP `bp-fixes-<tag>.zip` als Release-Asset).
+      Der Build laeuft ohne installiertes Blue Prism; die net48-Referenzassemblies kommen aus
+      `Microsoft.NETFramework.ReferenceAssemblies.net48` (`src/Directory.Build.props`).
 - [x] **Deployment korrigiert**: `bp-patch.config.json` wird jetzt mitkopiert - ohne sie sind
       die Feature-Flags auf dem Zielsystem nicht abschaltbar. `deploy` bricht mit Exit-Code 3 ab,
       wenn die Config fehlt. `run` faellt auf das `patch.json` neben dem Launcher zurueck,

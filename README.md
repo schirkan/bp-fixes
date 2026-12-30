@@ -39,6 +39,31 @@ Voraussetzungen: .NET SDK (ab 10.0, fuer `.slnx`) und das .NET-Framework-4.8-Dev
 (die Projekte zielen auf `net48`). Ein installiertes Blue Prism wird fuer den Build **nicht**
 benoetigt - das ist erst fuer `deploy`, `run`, `uia-test` und `measure` noetig.
 
+### Release-Build (GitHub Actions)
+
+Zwei Workflows liegen unter `.github/workflows/`:
+
+| Workflow | Ausloeser | Ergebnis |
+|----------|-----------|----------|
+| `ci.yml` | jeder Push, jeder Pull Request | baut die Solution, fuehrt die Logiktests aus, prueft den Deployment-Ordner |
+| `release.yml` | Tag `v*`, veroeffentlichtes Release, manueller Start | baut, erzeugt `bp-fixes-<tag>.zip` und haengt es an das GitHub-Release |
+
+Ein Release entsteht damit mit einem Tag:
+
+```powershell
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+Das ZIP enthaelt den Deployment-Ordner (die 9 Dateien fuer ein Zielsystem plus das
+Startskript `Start-BluePrism-gepatcht.cmd`) - **keine Blue-Prism-Original-DLLs und kein
+dekompilierter Originalcode**. Zusaetzlich liegt das ZIP als Workflow-Artifact 90 Tage
+lang abrufbar.
+
+Die Logiktests (`BpPatch.Test.exe`) laufen ohne Blue Prism-Installation - sie pruefen die
+Filterlogik und den Restore. Die GUI-Tests (`uia-test`) brauchen dagegen eine installierte
+Blue Prism und laufen deshalb nicht in der CI.
+
 Nur patchen, ohne die Anwendung zu starten:
 
 ```powershell

@@ -1,0 +1,30 @@
+<!--
+  Gemeinsame Eigenschaften fuer alle Projekte unter src\.
+
+  Wichtig fuer CI: Die Projekte zielen auf net48 (.NET Framework 4.8). Auf einem
+  Build-Runner ist das Developer-Pack nicht zwingend installiert - ohne die
+  Referenzassemblies schlaegt der Compiler fehl. Das Paket
+  Microsoft.NETFramework.ReferenceAssemblies.net48 liefert genau diese
+  Referenzassemblies zur Build-Zeit (reines Build-Zeit-Paket: es landet nicht in der
+  Ausgabe und wird nicht weitergegeben).
+
+  PrivateAssets="All" - das Paket gehoert nicht zum Produkt.
+
+  Ausgenommen sind src\decompiled (die dekompilierten Fremd-Assemblys: nur Analyse,
+  git-ignored, sie referenzieren die Blue-Prism-DLLs aus Program Files) - dort wird
+  nichts gebaut.
+-->
+<Project>
+
+  <PropertyGroup>
+    <BpPatchOwnProjects>true</BpPatchOwnProjects>
+    <BpPatchOwnProjects Condition="'$(MSBuildProjectName)' == 'AutomateAppCore'">false</BpPatchOwnProjects>
+    <BpPatchOwnProjects Condition="'$(MSBuildProjectName)' == 'AutomateControls'">false</BpPatchOwnProjects>
+    <BpPatchOwnProjects Condition="'$(MSBuildProjectName)' == 'AutomateUI'">false</BpPatchOwnProjects>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48' And '$(BpPatchOwnProjects)' == 'true'">
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="All" />
+  </ItemGroup>
+
+</Project>

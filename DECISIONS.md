@@ -306,7 +306,20 @@ Bewusst **PowerShell geblieben** sind: `decompile.ps1` (ILSpy-CLI) und
 `run-in-interactive-session.ps1` (geplante Aufgabe in Session 1 - Agent-Infrastruktur,
 nicht Projektaufgabe).
 
-Der Build laeuft ueber die **Solution** `src/bp-fixes.slnx` (VS2026 / .NET SDK 11).
+Der Build laeuft ueber die **Solution** `src/bp-fixes.slnx` (VS2026 / .NET SDK 10+).
+
+## 2026-12-30 - Release-Pipeline: Build bei Tag, Ergebnis als ZIP
+`ci.yml` baut bei jedem Push/PR, `release.yml` bei einem Tag `v*` (und beim veroeffentlichten
+Release). Das Ergebnis ist das ZIP `bp-fixes-<tag>.zip` mit dem Deployment-Ordner - die 9
+Dateien fuer ein Zielsystem plus das Startskript. Bewusst **nicht** im ZIP: die Blue-Prism-
+Original-DLLs und die Shadow-Anwendungsbasis. Die Originalinstallation wird zur Laufzeit
+vom Launcher aufgebaut, sie gehoert nicht in ein Artefakt.
+
+Die net48-Projekte brauchen auf einem Build-Runner die Referenzassemblies des .NET Framework
+4.8. Sie kommen aus `Microsoft.NETFramework.ReferenceAssemblies.net48`
+(`src/Directory.Build.props`, `PrivateAssets=All`) - damit ist der Build unabhaengig vom
+installierten Developer-Pack. Die Logiktests (`BpPatch.Test.exe`) laufen ohne Blue Prism;
+GUI-Tests (`uia-test`) brauchen die Installation und laufen deshalb nicht in der CI.
 Die Build-Schritte liegen in `src/Directory.Solution.targets` - MSBuild bindet die Datei
 automatisch ein, wenn die Solution gebaut wird. Damit liefern `dotnet build`, der
 Build-Befehl in Visual Studio 2026 und die Kommandozeile dasselbe Ergebnis, ohne ein
