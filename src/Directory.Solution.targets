@@ -1,21 +1,22 @@
 <!--
-  Build-Steps fuer die Solution src/bp-fixes.sln.
+  Build-Steps fuer die Solution src/bp-fixes.slnx.
 
   Diese Datei wird von MSBuild automatisch eingebunden, wenn die Solution gebaut wird
   (Directory.Solution.targets, seit MSBuild 15.8 / Visual Studio 2017 15.3).
   Einzelprojekt-Builds sind davon nicht betroffen - dort greift weiterhin nur das
   jeweilige csproj.
 
-  Aufgabe: das Ergebnis der Solution in artifacts\patchdir sammeln. Das ist genau das,
-  was scripts\build.ps1 bisher per Hand gemacht hat, damit BpTools.exe deploy daraus
-  den Zielordner fuellen kann.
+  Aufgabe: das Ergebnis der Solution in artifacts\patchdir sammeln, damit BpTools.exe
+  deploy daraus den Zielordner fuellen kann. Damit liefern der Build-Befehl in
+  Visual Studio 2026, "dotnet build src\bp-fixes.slnx -c Release" und die Kommando-
+  zeile dasselbe Ergebnis - ein zusaetzliches Build-Skript ist nicht noetig.
 -->
 <Project>
 
   <PropertyGroup>
     <!-- Repository-Wurzel: eine Ebene ueber dem src-Ordner -->
     <BpPatchRepoRoot Condition="'$(BpPatchRepoRoot)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))</BpPatchRepoRoot>
-    <!-- Deployment-Ordner (identisch zu scripts\build.ps1) -->
+    <!-- Deployment-Ordner -->
     <BpPatchOutputDir Condition="'$(BpPatchOutputDir)' == ''">$(BpPatchRepoRoot)\artifacts\patchdir</BpPatchOutputDir>
     <BpPatchConfigTemplate>$(BpPatchRepoRoot)\config\bp-patch.config.json</BpPatchConfigTemplate>
     <BpPatchConfigTarget>$(BpPatchOutputDir)\bp-patch.config.json</BpPatchConfigTarget>

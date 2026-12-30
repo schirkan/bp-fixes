@@ -13,10 +13,7 @@ Stand: 29.12.2026 | 8 Fixes | 22 Patchregeln | Blue Prism 7.5.1.18099, .NET Fram
 
 ```powershell
 # 1. Bauen (Runtime, Tests, Launcher) und in artifacts\patchdir ablegen
-powershell -ExecutionPolicy Bypass -File scripts\build.ps1
-
-# Alternative: direkt die Solution bauen (gleiches Ergebnis)
-dotnet build src\bp-fixes.sln -c Release
+dotnet build src\bp-fixes.slnx -c Release
 
 # 2. Blue Prism gepatcht starten
 artifacts\patchdir\BpLauncher.exe --bp-dir "C:\Program Files\Blue Prism Limited\Blue Prism Automate" `
@@ -26,6 +23,21 @@ artifacts\patchdir\BpLauncher.exe --bp-dir "C:\Program Files\Blue Prism Limited\
 
 Blue Prism laeuft danach normal - der Fenstertitel endet auf ` (patched)`. Die Original-
 installation bleibt unangetastet; Rueckbau = regulaere Verknuepfung starten.
+
+### Build
+
+Der Build laeuft ueber die Solution `src/bp-fixes.slnx`. Die Build-Schritte liegen in
+`src/Directory.Solution.targets` und werden von MSBuild automatisch eingebunden, sobald
+die Solution gebaut wird. Derselbe Aufruf funktioniert damit in Visual Studio 2026
+(Build -> Solution bauen) und auf der Kommandozeile:
+
+```powershell
+dotnet build src\bp-fixes.slnx -c Release
+```
+
+Voraussetzungen: .NET SDK (ab 10.0, fuer `.slnx`) und das .NET-Framework-4.8-Developer-Pack
+(die Projekte zielen auf `net48`). Ein installiertes Blue Prism wird fuer den Build **nicht**
+benoetigt - das ist erst fuer `deploy`, `run`, `uia-test` und `measure` noetig.
 
 Nur patchen, ohne die Anwendung zu starten:
 
@@ -158,7 +170,6 @@ projects/bp-fixes/
 │  ├─ single/fix-01…fix-08-*/     Einzelplaene je Fix (nur Referenz)
 │  └─ demo-trace/                 Nachweis-Harness
 ├─ scripts/
-│  ├─ build.ps1                   baut die Solution, legt den Deployment-Ordner an
 │  ├─ decompile.ps1               ILSpy-Dekompilierung
 │  ├─ run-fixes.ps1               Wrapper -> BpTools.exe run
 │  ├─ run-uia-test.ps1            Wrapper -> BpTools.exe uia-test
@@ -174,7 +185,7 @@ projects/bp-fixes/
 │  ├─ BpPatch.UiaTest/            automatisierter GUI-Test (UI Automation)
 │  ├─ BpPatch.Inspect/            statische IL-Verifikation
 │  ├─ BpPatch.Demo/               Nachweis-Harness
-│  ├─ bp-fixes.sln                Solution aller 7 Projekte
+│  ├─ bp-fixes.slnx               Solution aller 7 Projekte (VS2026 / .NET SDK)
 │  ├─ Directory.Solution.targets  Build-Schritte: sammelt die Binaries nach artifacts\patchdir
 │  ├─ BpTools/                    Hauptwerkzeug (deploy/run/uia-test/measure)
 │  └─ decompiled/                 ILSpy-Output (git-ignored)

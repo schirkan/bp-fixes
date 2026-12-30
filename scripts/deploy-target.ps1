@@ -13,7 +13,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $tools = Join-Path $PatchDir "BpTools.exe"
-if (-not (Test-Path $tools)) { throw "BpTools.exe fehlt: $tools (erst scripts\build.ps1 ausfuehren)" }
+if (-not (Test-Path $tools)) { throw "BpTools.exe fehlt: $tools (erst die Solution bauen: dotnet build src\bp-fixes.slnx)" }
 
 & $tools deploy --target $Target --bp-dir $BpDir --patch-dir $PatchDir
 exit $LASTEXITCODE

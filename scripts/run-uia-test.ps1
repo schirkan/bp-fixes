@@ -23,7 +23,7 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $patchDir = Join-Path $root 'artifacts\patchdir'
 $tools = Join-Path $patchDir "BpTools.exe"
-if (-not (Test-Path $tools)) { throw "BpTools.exe fehlt: $tools (erst scripts\build.ps1 ausfuehren)" }
+if (-not (Test-Path $tools)) { throw "BpTools.exe fehlt: $tools (erst die Solution bauen: dotnet build src\bp-fixes.slnx)" }
 
 $args = @("uia-test", "--filter", $Filter, "--timeout", $TimeoutSec)
 if ($LogPath) { $args += @("--log", $LogPath) }

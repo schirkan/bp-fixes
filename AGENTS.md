@@ -73,7 +73,8 @@ eigenen Launcher bzw. eine Shadow-Anwendungsbasis.
   `run-fixes.ps1`, `run-demo.ps1`, `run-uia-test.ps1`,
   `measure-filter-comparison.ps1` und `deploy-target.ps1` (die Skripte bleiben als
   Kompatibilitaets-Wrapper). Befehle: `deploy`, `run`, `demo`, `uia-test`, `measure`.
-  `build.ps1`, `decompile.ps1` und `run-in-interactive-session.ps1` bleiben PowerShell.
+  `decompile.ps1` und `run-in-interactive-session.ps1` bleiben PowerShell. Der Build laeuft
+  ueber die Solution `src/bp-fixes.slnx` (Build-Schritte in `src/Directory.Solution.targets`).
 - **Deployment korrigiert**: `bp-patch.config.json` wird mitkopiert (ohne sie sind die
   Feature-Flags auf dem Zielsystem nicht abschaltbar). `deploy` bricht mit Exit-Code 3 ab,
   wenn die Config fehlt. `run` faellt auf das `patch.json` neben dem Launcher zurueck,
@@ -120,7 +121,8 @@ eigenen Launcher bzw. eine Shadow-Anwendungsbasis.
 - `patches/single/fix-*` - Einzelplaene je Fix: nur noch Referenz/Testvorlage, kein Bedienweg
 - `patches/demo-trace` - Demo-Plan (`patch.json`) + Beschreibung; wird ueber `BpTools.exe demo` gestartet
 - `src/BpPatch.UiaTest` - automatisierter GUI-Test (Anmeldung, Studio-Tab, Filter/Tabwechsel)
-- `scripts/build.ps1`, `scripts/decompile.ps1`, `scripts/run-demo.ps1`, `scripts/deploy-target.ps1`
+- `src/bp-fixes.slnx` + `src/Directory.Solution.targets` - Solution und Build-Schritte
+- `scripts/decompile.ps1`, `scripts/run-demo.ps1`, `scripts/deploy-target.ps1`
 - `scripts/run-uia-test.ps1`, `scripts/run-in-interactive-session.ps1` - GUI-Test in der interaktiven Sitzung
 - `scripts/run-fixes.ps1` - Start des Studios mit allen Fixes (GUI-/Performance-Test durch Martin)
   (einen Fix einzeln zu testen geht ueber die Feature-Flags in der zentralen Config,

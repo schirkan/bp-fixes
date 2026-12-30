@@ -120,8 +120,10 @@
       `measure-filter-comparison.ps1` und `deploy-target.ps1` sind nur noch Wrapper;
       `run-fix02.ps1` ist entfallen (ein Fix einzeln testen geht ueber die Feature-Flags in
       der zentralen Config, siehe README).
-      `build.ps1`, `decompile.ps1` und `run-in-interactive-session.ps1` bleiben PowerShell
-      (Toolchain bzw. Session-1-Infrastruktur).
+      `decompile.ps1` und `run-in-interactive-session.ps1` bleiben PowerShell
+      (Toolchain bzw. Session-1-Infrastruktur). Der Build laeuft ueber die Solution
+      `src/bp-fixes.slnx` mit den Build-Schritten in `src/Directory.Solution.targets`;
+      `scripts/build.ps1` ist entfallen.
 - [x] **Deployment korrigiert**: `bp-patch.config.json` wird jetzt mitkopiert - ohne sie sind
       die Feature-Flags auf dem Zielsystem nicht abschaltbar. `deploy` bricht mit Exit-Code 3 ab,
       wenn die Config fehlt. `run` faellt auf das `patch.json` neben dem Launcher zurueck,

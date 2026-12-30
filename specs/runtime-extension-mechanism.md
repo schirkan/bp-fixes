@@ -78,7 +78,7 @@ Originaldatei im BP-Ordner. Die Originalinstallation wird nie angefasst.
 
 ## Reproduktion
 ```
-powershell -File scripts\\build.ps1      # Runtime, Demo, Launcher bauen
+dotnet build src\\bp-fixes.slnx -c Release  # Runtime, Demo, Launcher bauen
 powershell -File scripts\\run-demo.ps1    # Startet ueber den Launcher, Ergebnis in bp-patch.log
 ```
 Der Demo-Prozess laeuft bewusst **ueber den Launcher** (Shadow-Anwendungsbasis). Ein Start

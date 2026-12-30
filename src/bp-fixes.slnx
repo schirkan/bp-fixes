@@ -1,0 +1,9 @@
+<Solution>
+  <Project Path="BpLauncher/BpLauncher.csproj" />
+  <Project Path="BpPatch.Demo/BpPatch.Demo.csproj" />
+  <Project Path="BpPatch.Inspect/BpPatch.Inspect.csproj" />
+  <Project Path="BpPatch.Runtime/BpPatch.Runtime.csproj" />
+  <Project Path="BpPatch.Test/BpPatch.Test.csproj" />
+  <Project Path="BpPatch.UiaTest/BpPatch.UiaTest.csproj" />
+  <Project Path="BpTools/BpTools.csproj" />
+</Solution>

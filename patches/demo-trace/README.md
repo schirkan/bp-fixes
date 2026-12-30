@@ -6,7 +6,7 @@ Die Originaldatei im Installationsverzeichnis bleibt unveraendert.
 
 ## Anwenden (lokal, ohne Schreibzugriff auf Program Files noetig)
 ```
-.\scripts\build.ps1
+dotnet build src\bp-fixes.slnx -c Release
 .\scripts\run-demo.ps1
 ```
 Erwartetes Ergebnis: `IsUnicode("ä") = False` und ein Eintrag in `bp-patch.log`.

@@ -302,9 +302,15 @@ verschluckt, und die Ausgabe des Launchers ging durch `NativeConsole.AttachConso
 verloren. Die Skripte bleiben als Kompatibilitaets-Wrapper erhalten, damit alte
 Anleitungen und gewohnte Aufrufe weiter funktionieren.
 
-Bewusst **PowerShell geblieben** sind: `build.ps1` (ruft das .NET SDK auf),
-`decompile.ps1` (ILSpy-CLI) und `run-in-interactive-session.ps1` (geplante Aufgabe
-in Session 1 - Agent-Infrastruktur, nicht Projektaufgabe).
+Bewusst **PowerShell geblieben** sind: `decompile.ps1` (ILSpy-CLI) und
+`run-in-interactive-session.ps1` (geplante Aufgabe in Session 1 - Agent-Infrastruktur,
+nicht Projektaufgabe).
+
+Der Build laeuft ueber die **Solution** `src/bp-fixes.slnx` (VS2026 / .NET SDK 11).
+Die Build-Schritte liegen in `src/Directory.Solution.targets` - MSBuild bindet die Datei
+automatisch ein, wenn die Solution gebaut wird. Damit liefern `dotnet build`, der
+Build-Befehl in Visual Studio 2026 und die Kommandozeile dasselbe Ergebnis, ohne ein
+zusaetzliches PowerShell-Skript. `scripts/build.ps1` ist entfallen.
 
 ## 2026-12-29 - Deployment: die zentrale Config ist Pflichtbestandteil
 `deploy-target.ps1` hat `bp-patch.config.json` nicht mitkopiert. Damit waren die
