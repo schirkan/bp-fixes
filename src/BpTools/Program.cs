@@ -231,10 +231,15 @@ namespace BpTools
 
             // Startskript: Blue Prism ueber den Launcher starten.
             string bat = Path.Combine(target, "Start-BluePrism-gepatcht.cmd");
+            // Wichtig: %~dp0 endet auf einem Backslash. In Anfuehrungszeichen
+            // maskiert dieser das schliessende Anfuehrungszeichen - der Pfad
+            // enthielte dann ein '"' und der Start scheitert mit "Illegales
+            // Zeichen im Pfad". Deshalb %~dp0. (mit Punkt) verwenden: der Pfad
+            // bleibt dadurch in Anfuehrungszeichen unbeschaedigt.
             string batText =
                 "@echo off" + Environment.NewLine +
                 "rem Startet Blue Prism ueber den Patch-Launcher (kein Eingriff in die Installation)" + Environment.NewLine +
-                "\"%~dp0BpLauncher.exe\" --bp-dir \"" + bpDir + "\" --patch-dir \"%~dp0\" --plan \"%~dp0patch.json\"" + Environment.NewLine;
+                "\"%~dp0BpLauncher.exe\" --bp-dir \"" + bpDir + "\" --patch-dir \"%~dp0.\" --plan \"%~dp0patch.json\"" + Environment.NewLine;
             File.WriteAllText(bat, batText, Encoding.ASCII);
 
             Console.WriteLine();

@@ -192,6 +192,24 @@ namespace BpLauncher
             return null;
         }
 
+        /// <summary>
+        /// Normalisiert ein Pfadargument aus der Kommandozeile.
+        /// Entfernt ein maskiertes Anführungszeichen (das beim Aufruf über eine
+        /// .cmd-Datei entstehen kann, wenn der Pfad mit einem Backslash endet)
+        /// und einen abschließenden Backslash.
+        /// </summary>
+        private static string NormalizePathArg(string value)
+        {
+            if (string.IsNullOrEmpty(value)) return value;
+            string v = value.Trim();
+            // Ein eingeschlossenes Anführungszeichen: der Backslash davor maskiert es.
+            if (v.Length >= 2 && v[0] == '"' && v[v.Length - 1] == '"') v = v.Substring(1, v.Length - 2);
+            v = v.Replace("\"", "");
+            // Abschließender Backslash: Path.Combine würde sonst doppelt ansetzen.
+            while (v.Length > 3 && v.EndsWith("\\")) v = v.Substring(0, v.Length - 1);
+            return v;
+        }
+
         private static string DetectBpDir()
         {
             var candidates = new[]
