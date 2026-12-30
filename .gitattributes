@@ -1,0 +1,17 @@
+# Zeilenenden im Repository fest auf LF - unabhaengig von der Plattform.
+#
+# Warum: der Release-Workflow baut auf einem Windows-Runner. Ohne diese Festlegung
+# checkt Git dort CRLF aus, und das erzeugte ZIP waere je nach Runner-Konfiguration
+# byteweise unterschiedlich (patch.json 9177 statt 9446 Bytes). Der Inhalt ist
+# identisch, aber reproduzierbare Releases sind besser.
+* text=auto eol=lf
+
+# Binaere Dateien
+*.dll binary
+*.exe binary
+*.pdb binary
+*.zip binary
+*.png binary
+*.jpg binary
+*.gif binary
+*.ico binary
