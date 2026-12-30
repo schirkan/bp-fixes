@@ -1,0 +1,61 @@
+<!--
+  Build-Steps fuer die Solution src/bp-fixes.sln.
+
+  Diese Datei wird von MSBuild automatisch eingebunden, wenn die Solution gebaut wird
+  (Directory.Solution.targets, seit MSBuild 15.8 / Visual Studio 2017 15.3).
+  Einzelprojekt-Builds sind davon nicht betroffen - dort greift weiterhin nur das
+  jeweilige csproj.
+
+  Aufgabe: das Ergebnis der Solution in artifacts\patchdir sammeln. Das ist genau das,
+  was scripts\build.ps1 bisher per Hand gemacht hat, damit BpTools.exe deploy daraus
+  den Zielordner fuellen kann.
+-->
+<Project>
+
+  <PropertyGroup>
+    <!-- Repository-Wurzel: eine Ebene ueber dem src-Ordner -->
+    <BpPatchRepoRoot Condition="'$(BpPatchRepoRoot)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..'))</BpPatchRepoRoot>
+    <!-- Deployment-Ordner (identisch zu scripts\build.ps1) -->
+    <BpPatchOutputDir Condition="'$(BpPatchOutputDir)' == ''">$(BpPatchRepoRoot)\artifacts\patchdir</BpPatchOutputDir>
+    <BpPatchConfigTemplate>$(BpPatchRepoRoot)\config\bp-patch.config.json</BpPatchConfigTemplate>
+    <BpPatchConfigTarget>$(BpPatchOutputDir)\bp-patch.config.json</BpPatchConfigTarget>
+  </PropertyGroup>
+
+  <Target Name="BpPatchCollectOutput" AfterTargets="Build">
+
+    <PropertyGroup>
+      <BpPatchBinRoot>$(BpPatchRepoRoot)\src</BpPatchBinRoot>
+    </PropertyGroup>
+
+    <!--
+      Alle gebauten Binaries einsammeln. src\decompiled ist ausgeschlossen:
+      das sind die dekompilierten Fremd-Assemblys und gehoeren nicht in den Build-Output.
+    -->
+    <ItemGroup>
+      <BpPatchBuiltBinary Include="$(BpPatchBinRoot)\*\bin\$(Configuration)\*.dll" Exclude="$(BpPatchBinRoot)\decompiled\**" />
+      <BpPatchBuiltBinary Include="$(BpPatchBinRoot)\*\bin\$(Configuration)\*.exe" Exclude="$(BpPatchBinRoot)\decompiled\**" />
+      <BpPatchBuiltBinary Include="$(BpPatchBinRoot)\*\bin\$(Configuration)\net48\*.dll" Exclude="$(BpPatchBinRoot)\decompiled\**" />
+      <BpPatchBuiltBinary Include="$(BpPatchBinRoot)\*\bin\$(Configuration)\net48\*.exe" Exclude="$(BpPatchBinRoot)\decompiled\**" />
+    </ItemGroup>
+
+    <MakeDir Directories="$(BpPatchOutputDir)" />
+
+    <Copy SourceFiles="@(BpPatchBuiltBinary)"
+          DestinationFolder="$(BpPatchOutputDir)"
+          SkipUnchangedFiles="true"
+          Condition="'@(BpPatchBuiltBinary)' != ''" />
+
+    <!--
+      Zentrale Config (Feature-Flags aller Fixes) ins Deployment legen.
+      Existiert dort schon eine Datei, bleibt sie unveraendert - eigene Werte bleiben erhalten.
+    -->
+    <Copy SourceFiles="$(BpPatchConfigTemplate)"
+          DestinationFiles="$(BpPatchConfigTarget)"
+          Condition="Exists('$(BpPatchConfigTemplate)') And !Exists('$(BpPatchConfigTarget)')" />
+
+    <Message Importance="high" Text="Deployment-Ordner: $(BpPatchOutputDir)" />
+    <Message Importance="high" Text="Gesammelte Binaries: @(BpPatchBuiltBinary->'%(Filename)%(Extension)', ' ')" />
+    <Message Importance="high" Text="Config: $(BpPatchConfigTarget)" />
+  </Target>
+
+</Project>
