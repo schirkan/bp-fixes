@@ -72,6 +72,10 @@ jobs:
 
       - name: ZIP erzeugen
         shell: pwsh
+        env:
+          # inputs.tag ist nur beim manuellen Start gefuellt (workflow_dispatch),
+          # bei Push und Release ist der Kontext leer.
+          DISPATCH_TAG: ${{ inputs.tag }}
         run: |
           $ErrorActionPreference = 'Stop'
           $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') {
@@ -79,7 +83,7 @@ jobs:
           } elseif ($env:GITHUB_EVENT_NAME -eq 'release') {
             $env:GITHUB_EVENT_RELEASE_TAG_NAME
           } else {
-            $env:INPUT_TAG
+            $env:DISPATCH_TAG
           }
           if (-not $tag) { throw "Kein Tag ermittelt" }
           $zip = "artifacts\bp-fixes-$tag.zip"
